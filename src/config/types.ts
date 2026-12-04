@@ -171,6 +171,8 @@ export type CanonAction = (
     | { type: 'soft_off' }
     /** Show the battery's charge on the device's own lights / display. */
     | { type: 'battery_show' }
+    /** Pair the two halves over their wireless peer link. */
+    | { type: 'peer_pair' }
     | { type: 'studio_unlock' }
     | { type: 'grave_escape' }
     | { type: 'key_repeat' }
@@ -1233,7 +1235,7 @@ export interface ConfigMouse {
 /** What a mouse button can do besides report a button: a DEVICE action
  *  (firmware action.h enum remappr_device_action; `dpi` is required for
  *  dpiSet and sniper), or a SYSTEM verb: unpair (forget the dongle and pair
- *  afresh) or batteryShow (show the charge on the
+ *  afresh), peerPair (pair the halves over their peer link) or batteryShow (show the charge on the
  *  mouse's LEDs / display). */
 export interface MouseButtonAction {
     action:
@@ -1244,6 +1246,7 @@ export interface MouseButtonAction {
         | 'sniper'
         | 'batteryShow'
         | 'unpair'
+        | 'peerPair'
     dpi?: number
 }
 
@@ -1284,6 +1287,7 @@ export type JoystickButtonAction =
     | { action: 'axis'; axis: JoystickAxisId; value: number }
     | { action: 'batteryShow' }
     | { action: 'unpair' }
+    | { action: 'peerPair' }
 
 /** Joystick settings compiled to TBL_JOYSTICK + TBL_ACTION_BINDING
  *  (input-layout plan §4). Calibration belongs to the unit and is never here. */

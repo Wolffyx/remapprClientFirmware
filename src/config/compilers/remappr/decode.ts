@@ -433,6 +433,7 @@ function behaviorToCanon(rec: BehaviorRecord, ctx: DecodeCtx): CanonAction {
             if (name === 'bootloader') return { type: 'bootloader' }
             if (name === 'soft_off') return { type: 'soft_off' }
             if (name === 'battery_show') return { type: 'battery_show' }
+            if (name === 'peer_pair') return { type: 'peer_pair' }
             if (name === 'ext_power_toggle')
                 return { type: 'ext_power', action: 'toggle' }
             if (name === 'ext_power_on')

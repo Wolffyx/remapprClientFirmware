@@ -21,7 +21,7 @@ import type {
 import { JOYSTICK_AXIS_IDS } from '../../config/compilers/remappr/joystick'
 import { AXIS_SETTINGS } from './axesLayout'
 import { BATTERY_SHOW_ACTION } from '../../devices/battery'
-import { UNPAIR_ACTION } from '../../devices/systemActions'
+import { PEER_PAIR_ACTION, UNPAIR_ACTION } from '../../devices/systemActions'
 import { defaultLayout } from '../../devices/defaultLayout'
 import type {
     ButtonBinding,
@@ -144,6 +144,7 @@ const ACTION_ID: {
     axis: (a) => `${AXIS}${a.axis}:${a.value}`,
     batteryShow: () => BATTERY_SHOW_ACTION,
     unpair: () => UNPAIR_ACTION,
+    peerPair: () => PEER_PAIR_ACTION,
 }
 
 /** A gamepad action as a catalog id (null = nothing, Disabled). */
@@ -161,6 +162,7 @@ export function parseActionId(
     if (id === null) return { action: 'none' }
     if (id === BATTERY_SHOW_ACTION) return { action: 'batteryShow' }
     if (id === UNPAIR_ACTION) return { action: 'unpair' }
+    if (id === PEER_PAIR_ACTION) return { action: 'peerPair' }
     if (id.startsWith(BTN))
         return { action: 'button', button: Number(id.slice(BTN.length)) }
     if (id.startsWith(HAT))

@@ -87,6 +87,7 @@ const DEV_LABELS: Readonly<
     sniper: (dpi) => `Sniper ${dpi} DPI (hold)`,
     batteryShow: () => SYSTEM_ACTIONS.batteryShow.label,
     unpair: () => SYSTEM_ACTIONS.unpair.label,
+    peerPair: () => SYSTEM_ACTIONS.peerPair.label,
 }
 const STEPS: readonly MouseButtonAction[] = [
     { action: 'dpiCycle' },

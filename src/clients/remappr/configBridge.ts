@@ -36,6 +36,7 @@ import {
     buildRemapprKeyAction,
     HID_KP,
     REMAPPR_KIND_BATTERY_SHOW,
+    REMAPPR_KIND_PEER_PAIR,
     REMAPPR_KIND_KEPT,
     REMAPPR_KIND_KEYPRESS,
     REMAPPR_KIND_LAYER_MOMENTARY,
@@ -199,6 +200,8 @@ function lowerCanon(
                 [],
                 layerNames,
             )
+        case 'peer_pair':
+            return buildRemapprKeyAction(REMAPPR_KIND_PEER_PAIR, [], layerNames)
         default:
             warn(
                 `"${a.type}" is not representable in the editor runtime; shown as transparent (preserved in config)`,
@@ -393,6 +396,8 @@ function raiseAction(
         }
         case REMAPPR_KIND_BATTERY_SHOW:
             return { type: 'battery_show' }
+        case REMAPPR_KIND_PEER_PAIR:
+            return { type: 'peer_pair' }
         default:
             return null
     }

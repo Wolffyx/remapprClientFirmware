@@ -1114,7 +1114,17 @@ export const ClusterVerb = {
     RELAY: 0x07,
     /** One member's capture → arrival latency histogram (§11.1). */
     GET_LATENCY: 0x08,
+    /** Sealed: pair the two halves of an ESB peer link for `u8 seconds`
+     *  (0 ends it); only an image with the peer link lists it (§8.4). */
+    PEER_PAIR: 0x09,
 } as const
+
+/** PEER_PAIR arg: `u8 seconds`, 0 ends the pairing. */
+export function buildClusterPeerPairArg(seconds: number): Uint8Array {
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 255)
+        throw new Error(`peer pairing seconds ${seconds} out of 0..255`)
+    return Uint8Array.from([seconds])
+}
 
 /** GET_LATENCY flags: zero the counts after the read. */
 export const CLUSTER_LATENCY_FLAG_CLEAR = 0x01

@@ -295,6 +295,7 @@ const TO_WIRE: {
         arg0: 0,
     }),
     unpair: () => ({ kind: ACT_SYSTEM, code: SystemAction.unpair, arg0: 0 }),
+    peerPair: () => ({ kind: ACT_SYSTEM, code: SystemAction.peer_pair, arg0: 0 }),
 }
 
 function toWire(a: JoystickButtonAction): Wire {
@@ -314,6 +315,7 @@ export function joystickActionRecords(
 const SYSTEM_FROM_WIRE: Readonly<Record<number, JoystickButtonAction>> = {
     [SystemAction.battery_show]: { action: 'batteryShow' },
     [SystemAction.unpair]: { action: 'unpair' },
+    [SystemAction.peer_pair]: { action: 'peerPair' },
 }
 
 const FROM_WIRE: Readonly<

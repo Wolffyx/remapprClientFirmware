@@ -149,6 +149,7 @@ type Wire = Pick<ActionBindingRecord, 'kind' | 'code' | 'arg0'>
 const SYSTEM_ACTIONS = {
     batteryShow: SystemAction.battery_show,
     unpair: SystemAction.unpair,
+    peerPair: SystemAction.peer_pair,
 } as const
 type SystemButtonAction = keyof typeof SYSTEM_ACTIONS
 const SYSTEM_BY_CODE = new Map<number, SystemButtonAction>(

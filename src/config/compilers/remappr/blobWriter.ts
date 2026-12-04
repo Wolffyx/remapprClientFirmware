@@ -295,6 +295,7 @@ export const SystemAction = {
     ext_power_on: 9,
     ext_power_off: 10,
     battery_show: 11, // &battery: show the charge on the device's LEDs / display
+    peer_pair: 12, // &peerpair: pair the halves of an ESB peer link (§8.4)
 } as const
 
 // enum remappr_mouse_op (behavior_table.h) — carried in BH_MOUSE `tap`.
@@ -594,7 +595,7 @@ export const DeviceAction = {
 
 /** Action kind SYSTEM (firmware action.h): a system verb, `code` = enum
  *  remappr_system_action (SystemAction). A mouse or joystick node does only
- *  battery_show (remappr_personality_can_system). */
+ *  battery_show, unpair and peer_pair (remappr_personality_can_system). */
 export const ACT_SYSTEM = 4
 
 /** Gamepad action kinds (firmware action.h): a button 1..32, a hat direction

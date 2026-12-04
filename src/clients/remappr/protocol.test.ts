@@ -22,6 +22,8 @@ import {
     parseClusterLatency,
     latencyPercentileUs,
     buildClusterLatencyArg,
+    buildClusterPeerPairArg,
+    ClusterVerb,
     parseClusterEvent,
     parseClusterConfigRefused,
     ClusterRefuse,
@@ -320,6 +322,13 @@ describe('CLUSTER namespace (§7.1)', () => {
         expect(latencyPercentileUs(r.buckets, 100)).toBeNull()
         expect(Array.from(buildClusterLatencyArg(0x0102, true))).toEqual([2, 1, 1])
         expect(() => parseClusterLatency(d.slice(0, 20))).toThrow(/truncated/)
+    })
+
+    it('builds the PEER_PAIR arg (§8.4)', () => {
+        expect(ClusterVerb.PEER_PAIR).toBe(0x09)
+        expect(Array.from(buildClusterPeerPairArg(30))).toEqual([30])
+        expect(Array.from(buildClusterPeerPairArg(0))).toEqual([0])
+        expect(() => buildClusterPeerPairArg(256)).toThrow(/0..255/)
     })
 
     it('parses a GET_MEMBERS page', () => {

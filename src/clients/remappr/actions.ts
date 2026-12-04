@@ -22,6 +22,8 @@ export const REMAPPR_KIND_TAP_DANCE = 'remappr:td'
 export const REMAPPR_KIND_MOD_MORPH = 'remappr:mm'
 // &battery (system action 11): no params; the device shows its charge.
 export const REMAPPR_KIND_BATTERY_SHOW = 'remappr:battery'
+// &peerpair (system action 12): no params; the halves pair over their peer link.
+export const REMAPPR_KIND_PEER_PAIR = 'remappr:peerpair'
 // A binding the editor cannot show, kept as read from the device (its record
 // rides along as `_wire`). Never offered in the picker: picking any action,
 // Transparent included, replaces it.
@@ -184,6 +186,12 @@ function allRemapprActionTypes(maxLayers: number): ActionType[] {
             description: "Show the battery's charge on the device's lights or display",
             slots: [],
         },
+        {
+            id: REMAPPR_KIND_PEER_PAIR,
+            displayName: 'Pair Halves',
+            description: 'Pair the two halves over their wireless peer link',
+            slots: [],
+        },
     ]
 }
 
@@ -329,6 +337,15 @@ function labelFor(
             paramText: 'Batt',
             paramParts: [{ icon: 'battery', text: 'Batt' }],
             description: "Show the battery's charge",
+        }
+    }
+    if (kind === REMAPPR_KIND_PEER_PAIR) {
+        return {
+            primary: 'Pair Halves',
+            bindingPrefix: 'peerpair',
+            paramText: 'Pair',
+            paramParts: [{ text: 'Pair' }],
+            description: 'Pair the two halves over their peer link',
         }
     }
     if (kind === REMAPPR_KIND_KEPT) {
