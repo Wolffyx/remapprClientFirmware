@@ -9,9 +9,13 @@ import type { ControlsCatalog } from './types'
 /** The catalog id of "forget the dongle and pair afresh". */
 export const UNPAIR_ACTION = 'sys:unpair'
 
+/** The catalog id of "pair the halves over their peer link". */
+export const PEER_PAIR_ACTION = 'sys:peerpair'
+
 export const SYSTEM_ACTIONS = {
     batteryShow: { id: BATTERY_SHOW_ACTION, label: 'Show battery' },
     unpair: { id: UNPAIR_ACTION, label: 'Unpair (forget dongle)' },
+    peerPair: { id: PEER_PAIR_ACTION, label: 'Pair halves' },
 } as const
 
 export type SystemActionName = keyof typeof SYSTEM_ACTIONS

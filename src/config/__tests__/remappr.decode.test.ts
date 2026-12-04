@@ -509,6 +509,14 @@ describe('remappr round-trip (encode → decode → re-encode is byte-stable)', 
         }`)
     })
 
+    it('peer_pair round-trips (BH_SYSTEM 12)', () => {
+        roundTrips(`{
+            "schemaVersion": 1, "kind": "remappr.keymap",
+            "meta": { "name": "PP", "target": "zmk" }, ${kb(1)},
+            "layers": [{ "name": "base", "bindings": [{ "type": "peer_pair" }] }]
+        }`)
+    })
+
     // pattern-check: skip — round-trip test data for the §5.2 vocabulary
     it('round-trips the §5.2 vocabulary (behavior_type 20..36)', () => {
         const json = `{
