@@ -1119,6 +1119,15 @@ export const ClusterVerb = {
     PEER_PAIR: 0x09,
 } as const
 
+/** Member link in GET_MEMBERS / GET_LATENCY (REMAPPR_CLUSTER_LINK_*,
+ *  cluster_ns.h): how the answering node reaches the member. */
+export const ClusterLink = {
+    SELF: 0,
+    NODE_BUS: 1,
+    /** An ESB peer port of the answering node (§8.4). */
+    ESB_PEER: 2,
+} as const
+
 /** PEER_PAIR arg: `u8 seconds`, 0 ends the pairing. */
 export function buildClusterPeerPairArg(seconds: number): Uint8Array {
     if (!Number.isInteger(seconds) || seconds < 0 || seconds > 255)
@@ -1142,6 +1151,7 @@ export interface LatencyBucket {
 
 export interface ClusterLatency {
     shortId: number
+    /** ClusterLink. */
     link: number
     buckets: LatencyBucket[]
 }
@@ -1286,7 +1296,8 @@ export interface ClusterMember {
     uid: Uint8Array
     side: number
     functionBits: number
-    /** 0: the answering node itself; 1: over the node bus. */
+    /** ClusterLink: 0 the answering node itself, 1 over the node bus,
+     *  2 over an ESB peer port. */
     link: number
     role: number
     /** 0..100, or null when unknown. */
