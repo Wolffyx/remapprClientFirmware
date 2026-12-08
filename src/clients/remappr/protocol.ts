@@ -1232,6 +1232,8 @@ export function unwrapClusterRelay(data: Uint8Array, memberRequestId: number): U
 export const ClusterIdSource = { NONE: 0, MINTED: 1, BUILD: 2, APP: 3 } as const
 /** Side values: a member index (0 = left, 1 = right); 0xff = unknown. */
 export const ClusterSide = { LEFT: 0, RIGHT: 1, NONE: 0xff } as const
+/** Where a member's side came from (§5.2); a higher source outranks a lower one. */
+export const ClusterSideSource = { NONE: 0, INFERRED: 1, STORED: 2, STRAP: 3 } as const
 /** NS_CLUSTER event ids (SUBSCRIBE_EVENTS class bit 1). */
 export const ClusterEvent = {
     MEMBER_JOINED: 0x01,
@@ -1271,6 +1273,12 @@ export interface ClusterInfo {
     locked: boolean
     /** A member runs alone because of its firmware version. */
     skew: boolean
+    /** §5.2: another half claims the same side and keeps it, so this half runs
+     *  mySide (the complement, or NONE past two sides) instead of its claim. */
+    sideConflict: boolean
+    /** Where the claimed side came from (ClusterSideSource); undefined from
+     *  firmware before D7. */
+    mySideSource?: number
 }
 
 export function parseClusterInfo(d: Uint8Array): ClusterInfo {
@@ -1287,6 +1295,8 @@ export function parseClusterInfo(d: Uint8Array): ClusterInfo {
         mySide: d[15],
         locked: (d[16] & 0x01) !== 0,
         skew: (d[16] & 0x02) !== 0,
+        sideConflict: (d[16] & 0x04) !== 0,
+        mySideSource: d.length > CLUSTER_INFO_LEN ? d[CLUSTER_INFO_LEN] : undefined,
     }
 }
 
