@@ -396,7 +396,9 @@ They do not affect the keymap blob yet; each is consumed by a later phase.
   on `CONFIG_REMAPPR_NODE_BUS`; `node.role: "coordinator"` also turns on the
   static main role. `sideStrap` is the PCB's side strap pin (`side-gpios`:
   high on the right half; `sideStrapActiveLow: true` for one that reads low
-  there).
+  there). `board.usbSide` (`left` or `right`, default left) is the side a half
+  with no side takes when USB is its host link (the USB-half rule), written as
+  every port's `usb-side`.
 - `board.sides` makes one JSON a split board (universal device model §3.6).
   Every key carries the `side` it is wired to (`0` left, `1` right, `2`+ for
   more members), the keys grouped by side in ascending order. Each entry of

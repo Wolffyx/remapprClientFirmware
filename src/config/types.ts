@@ -1026,6 +1026,9 @@ export interface ConfigBoard {
     powerOff?: BoardPowerOff
     /** Node-bus ports (remappr,node-bus-port), one per inter-node UART. */
     nodeBus?: BoardNodeBusPort[]
+    /** The side a half with no side takes when USB is its host link (§5.2,
+     *  the USB-half rule); the firmware's default is left. */
+    usbSide?: 'left' | 'right'
     /** A split board's halves (§3.6): each side's own board fields over the
      *  shared ones above. Board-gen emits one shield per side. */
     sides?: BoardSide[]

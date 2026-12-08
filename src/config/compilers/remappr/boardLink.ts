@@ -3,7 +3,8 @@
 //
 // The links between a device's parts, for the board generator:
 //   • board.nodeBus   → one remappr,node-bus-port per inter-node UART, with the
-//                       UART turned on (its pinctrl, baud and DMA when given).
+//                       UART turned on (its pinctrl, baud and DMA when given),
+//                       and board.usbSide as each port's usb-side.
 //                       A split keyboard is one device over these ports.
 //   • board.radioLink → remappr,spi-link: the radio chip on SPI, with its
 //                       DATA_READY and reset pins; picks the SPI radio backend.
@@ -120,6 +121,7 @@ export function emitNodeBus(
             ...(port.sideStrap
                 ? [`\t\tside-gpios = <${book.spec(port.sideStrap, strapFlags(port), [...path, 'sideStrap'])}>;`]
                 : []),
+            ...(config.board?.usbSide ? [`\t\tusb-side = "${config.board.usbSide}";`] : []),
             ...(port.label
                 ? [`\t\tlabel = "${dtString(port.label, diag, [...path, 'label'])}";`]
                 : []),

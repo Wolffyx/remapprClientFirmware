@@ -110,6 +110,16 @@ describe('a split board (board.sides)', () => {
         )
     })
 
+    it('writes board.usbSide as every port\'s usb-side, and nothing by default', () => {
+        expect(left).not.toContain('usb-side')
+        const u = compile(split({ board: { usbSide: 'right' } }))
+        expect(errors(u)).toEqual([])
+        for (const half of ['left', 'right'])
+            expect(file(u, `boards/shields/split_${half}/split_${half}.overlay`)).toContain(
+                'usb-side = "right";',
+            )
+    })
+
     it('builds side numbering into both halves, and not into a one-piece board', () => {
         for (const half of ['left', 'right'])
             expect(file(r, `boards/shields/split_${half}/Kconfig.defconfig`)).toMatch(
