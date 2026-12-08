@@ -924,6 +924,9 @@ export type ConfigBoardController =
  *  detent resolution, and the Zephyr relative axis the `gpio-qdec` driver emits.
  *  Emitted as a stock `gpio-qdec` node; binding rotation into the behavior engine
  *  is firmware-side and HIL-deferred. */
+/** The half a side-gated part is on. */
+export type PartSide = 'left' | 'right'
+
 export interface BoardEncoder {
     /** Phase-A GPIO (friendly label or verbatim `&`-spec). */
     a: string
@@ -939,6 +942,9 @@ export interface BoardEncoder {
     idleTimeoutMs?: number
     /** Idle poll period, us; 0 = pin interrupts. Default 5000. */
     idlePollTimeUs?: number
+    /** A same-image split's side this part is on (§5.2): the other half
+     *  leaves it off. */
+    side?: PartSide
 }
 
 // pattern-check: skip plain data interfaces for the input board fields
@@ -990,6 +996,9 @@ export interface BoardSlider {
     function?: 'rgb-brightness'
     deadband?: number
     pollMs?: number
+    /** A same-image split's side this part is on (§5.2): the other half
+     *  leaves it off. */
+    side?: PartSide
 }
 
 export interface ConfigBoard {
@@ -1026,6 +1035,9 @@ export interface ConfigBoard {
     powerOff?: BoardPowerOff
     /** Node-bus ports (remappr,node-bus-port), one per inter-node UART. */
     nodeBus?: BoardNodeBusPort[]
+    /** A same-image split's link (remappr,cluster-port, direction auto):
+     *  at most one, and no node-bus port beside it. */
+    clusterPorts?: BoardClusterPort[]
     /** The side a half with no side takes when USB is its host link (§5.2,
      *  the USB-half rule); the firmware's default is left. */
     usbSide?: 'left' | 'right'
@@ -1073,6 +1085,9 @@ export interface BoardSensor {
     spiMaxHz?: number
     /** The pointer (remappr,mouse): native resolution and the DPI range. */
     cpi?: { native: number; min?: number; max?: number; step?: number }
+    /** A same-image split's side this part is on (§5.2): the other half
+     *  leaves it off. */
+    side?: PartSide
 }
 
 /** A devicetree macro token (`ADC_GAIN_1_6`) or a number. */
@@ -1174,6 +1189,9 @@ export interface BoardNodeBusPort {
     /** Raw `<...>, <...>` tx and rx DMA channels. */
     dmas?: string
 }
+
+/** A same-image split's port: a node-bus port with no fixed direction. */
+export type BoardClusterPort = Omit<BoardNodeBusPort, 'direction'>
 
 /** The radio chip on SPI. */
 export interface BoardRadioLink {

@@ -36,7 +36,7 @@ import {
     type SourcedPin,
 } from './boardMatrix'
 import { boardTarget, PinBook } from './boardPins'
-import { emitNodeBus, emitRadioConfig, emitRadioLink } from './boardLink'
+import { emitClusterPorts, emitNodeBus, emitRadioConfig, emitRadioLink } from './boardLink'
 import {
     buttonCodes,
     emitButtonPositions,
@@ -47,7 +47,7 @@ import {
 import { emitDisplays, emitHaptic, emitLedZones } from './boardOutput'
 import { layoutOrigin, type Origin, placementTokens } from './boardPlacement'
 import { emitBattery, emitPowerOff, emitStatusLeds } from './boardPower'
-import { sideSuffix, sideViews } from './boardSides'
+import { emitSideParts, sameImageView, sideSuffix, sideViews } from './boardSides'
 import { dtComment } from './dtText'
 import { emitBattery as emitPartBattery, emitScreen } from '../zephyrParts'
 
@@ -459,14 +459,15 @@ const SPLIT_DEFCONFIG = [
 ]
 
 /** One shield: `slug` names it, `origin` is the whole board's, so a split
- *  board's halves lay out on one grid; `split` marks one half of such a board. */
+ *  board's halves lay out on one grid; `split` marks one half of such a board,
+ *  `sameImage` the side count of a same-image split (one shield for all). */
 function emitShield(
     config: ConfigKeymap,
     slug: string,
-    place: { origin: Origin; split: boolean },
+    place: { origin: Origin; split: boolean; sameImage?: number },
     diag: DiagnosticBag,
 ): ExportedFile[] {
-    const { origin, split } = place
+    const { origin, split, sameImage } = place
     const SHIELD = slug.toUpperCase()
     const target = boardTarget(config, diag)
     const book = new PinBook(target, diag)
@@ -504,6 +505,7 @@ function emitShield(
         emitStatusLeds(config, book, diag),
         emitPowerOff(config, book),
         emitNodeBus(config, book, diag),
+        emitClusterPorts(config, book, diag, sameImage !== undefined),
         emitRadioLink(config, book, diag),
         emitRadioConfig(config, diag),
         emitButtons(config, codes, book),
@@ -515,6 +517,8 @@ function emitShield(
         // The design tool's screen part and battery sense pin, where the board
         // JSON does not describe its own (board.displays / board.battery win).
         ...designParts(config, diag),
+        // Last: it marks nodes the emitters above wrote.
+        emitSideParts(config, sameImage !== undefined, diag),
     ]
 
     const overlay: string[] = [
@@ -558,6 +562,9 @@ function emitShield(
         ...frags.flatMap((f) => f.kconfig),
         ...storageDefconfig(config),
         ...(split ? SPLIT_DEFCONFIG : []),
+        ...(sameImage !== undefined && sameImage !== 2
+            ? [``, `# A same-image split of ${sameImage} sides (§5.3).`, `config REMAPPR_KB_CLUSTER_SIDES`, `\tdefault ${sameImage}`]
+            : []),
         ``,
         `endif # SHIELD_${SHIELD}`,
         ``,
@@ -607,6 +614,8 @@ function screenKconfig(config: ConfigKeymap, written: boolean): string[] {
 function emitBoard(config: ConfigKeymap, diag: DiagnosticBag): ExportedFile[] {
     const slug = shieldSlug(config)
     const origin = layoutOrigin(config.keyboard.keys)
+    const same = sameImageView(config, diag)
+    if (same) return emitShield(same.config, slug, { origin, split: true, sameImage: same.sides }, diag)
     const views = sideViews(config, diag)
     if (views.length === 0) return emitShield(config, slug, { origin, split: false }, diag)
     return views.flatMap((v) =>
