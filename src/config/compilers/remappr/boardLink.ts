@@ -16,7 +16,7 @@
 // is declared, and the static main role is on for node.role "coordinator".
 import type { DiagnosticBag } from '../../diagnostics'
 import { ROLE_FLAGS } from '../../pinmaps'
-import type { BoardNodeBusPort, ConfigKeymap } from '../../types'
+import type { BoardClusterPort, BoardNodeBusPort, ConfigKeymap } from '../../types'
 import type { PeripheralFragment } from './boardHardware'
 import type { PinBook } from './boardPins'
 import { dtDmasOk, dtLabel, dtPhandleOk, dtString } from './dtText'
@@ -30,7 +30,7 @@ const dmaControllers = (dmas: string): string[] => [
 
 /** The `&usartN { ... }` block that turns one port's UART on. */
 function uartBlock(
-    port: BoardNodeBusPort,
+    port: BoardClusterPort,
     uart: string,
     diag: DiagnosticBag,
     path: (string | number)[],
@@ -56,11 +56,11 @@ function uartBlock(
 }
 
 /** A presence-detect pin: high while plugged in, unless the JSON says low. */
-const detectFlags = (port: BoardNodeBusPort): string =>
+const detectFlags = (port: BoardClusterPort): string =>
     port.detectActiveLow ? ROLE_FLAGS.direct : ROLE_FLAGS.input
 
 /** The side strap (§5.2): asserted = right; high unless the JSON says low. */
-const strapFlags = (port: BoardNodeBusPort): string =>
+const strapFlags = (port: BoardClusterPort): string =>
     port.sideStrapActiveLow ? ROLE_FLAGS.direct : ROLE_FLAGS.input
 
 /** One UART per port, at most one upstream port, and none on the main. */
@@ -93,28 +93,27 @@ function checkTopology(
 }
 
 /** remappr,node-bus-port nodes from board.nodeBus. */
-export function emitNodeBus(
+/** Port nodes on UARTs, each opened by `head` (its label, compatible and
+ *  link lines), then the pins, strap, USB side and label both bindings share;
+ *  the UARTs and their DMA controllers turned on. */
+function uartPorts(
     config: ConfigKeymap,
+    ports: BoardClusterPort[],
+    field: 'nodeBus' | 'clusterPorts',
+    head: (i: number, uart: string, port: BoardClusterPort) => string[],
     book: PinBook,
     diag: DiagnosticBag,
-): PeripheralFragment {
-    const ports = config.board?.nodeBus
-    if (!ports || ports.length === 0) return EMPTY
-    checkTopology(config, ports, diag)
+): Pick<PeripheralFragment, 'includes' | 'nodes'> {
     const uarts: string[] = []
     const nodes: string[] = []
     const dmas = new Set<string>()
     ports.forEach((port, i) => {
-        const path = ['board', 'nodeBus', i]
+        const path = ['board', field, i]
         const uart = dtLabel(port.uart, diag, [...path, 'uart'])
-        const dir = port.direction ?? 'downstream'
         uarts.push(...uartBlock(port, uart, diag, path))
         if (port.dmas) dmaControllers(port.dmas).forEach((d) => dmas.add(d))
         nodes.push(
-            `\tnode_bus_${i}: node_bus_${i} {`,
-            `\t\tcompatible = "remappr,node-bus-port";`,
-            `\t\tuart = <&${uart}>;`,
-            `\t\tdirection = "${dir}";`,
+            ...head(i, uart, port),
             ...(port.detect
                 ? [`\t\tdetect-gpios = <${book.spec(port.detect, detectFlags(port), [...path, 'detect'])}>;`]
                 : []),
@@ -133,6 +132,26 @@ export function emitNodeBus(
     return {
         includes: stm32Dma ? [`#include <zephyr/dt-bindings/dma/stm32_dma.h>`] : [],
         nodes: [...dmaOn, ...uarts, `/ {`, ...nodes, `};`],
+    }
+}
+
+/** remappr,node-bus-port nodes from board.nodeBus. */
+export function emitNodeBus(
+    config: ConfigKeymap,
+    book: PinBook,
+    diag: DiagnosticBag,
+): PeripheralFragment {
+    const ports = config.board?.nodeBus
+    if (!ports || ports.length === 0) return EMPTY
+    checkTopology(config, ports, diag)
+    const head = (i: number, uart: string, port: BoardClusterPort): string[] => [
+        `\tnode_bus_${i}: node_bus_${i} {`,
+        `\t\tcompatible = "remappr,node-bus-port";`,
+        `\t\tuart = <&${uart}>;`,
+        `\t\tdirection = "${(port as BoardNodeBusPort).direction ?? 'downstream'}";`,
+    ]
+    return {
+        ...uartPorts(config, ports, 'nodeBus', head, book, diag),
         kconfig: [
             ``,
             `# ${ports.length} node-bus port(s) from board.nodeBus.`,
@@ -142,6 +161,37 @@ export function emitNodeBus(
                 ? [`config REMAPPR_NODE_BUS_MAIN`, `\tdefault y`]
                 : []),
         ],
+    }
+}
+
+/** remappr,cluster-port from board.clusterPorts: a same-image split's link
+ *  (§5.2, §8.2), direction auto, so either half may coordinate. An auto port
+ *  is the node's only port. */
+export function emitClusterPorts(
+    config: ConfigKeymap,
+    book: PinBook,
+    diag: DiagnosticBag,
+    sameImage: boolean,
+): PeripheralFragment {
+    const ports = config.board?.clusterPorts
+    if (!ports || ports.length === 0) return EMPTY
+    if (!sameImage)
+        diag.error(`board.clusterPorts is a same-image split's link: the keys carry "side"`, [
+            'board',
+            'clusterPorts',
+        ])
+    if (ports.length > 1 || (config.board?.nodeBus ?? []).length > 0)
+        diag.error(`an auto cluster port must be the node's only port`, ['board', 'clusterPorts'])
+    const head = (i: number, uart: string): string[] => [
+        `\tcluster_port_${i}: cluster_port_${i} {`,
+        `\t\tcompatible = "remappr,cluster-port";`,
+        `\t\ttransport = "uart";`,
+        `\t\tbus = <&${uart}>;`,
+        `\t\tdirection = "auto";`,
+    ]
+    return {
+        ...uartPorts(config, ports, 'clusterPorts', head, book, diag),
+        kconfig: [``, `# The cluster port from board.clusterPorts.`, `config REMAPPR_NODE_BUS`, `\tdefault y`],
     }
 }
 
