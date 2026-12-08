@@ -1151,6 +1151,13 @@ export const BoardSchema = z
         statusLeds: z.array(z.lazy(() => BoardStatusLedSchema)).optional(),
         powerOff: z.lazy(() => BoardPowerOffSchema).optional(),
         nodeBus: z.array(z.lazy(() => BoardNodeBusPortSchema)).optional(),
+        usbSide: z
+            .enum(['left', 'right'])
+            .optional()
+            .describe(
+                'The side a half with no side takes when USB is its host link ' +
+                    '(usb-side on each node-bus port). Default: left.',
+            ),
         radioLink: z.lazy(() => BoardRadioLinkSchema).optional(),
         radio: z.lazy(() => BoardRadioSchema).optional(),
         buttons: z.array(z.lazy(() => BoardButtonSchema)).optional(),
