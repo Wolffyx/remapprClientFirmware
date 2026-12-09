@@ -333,6 +333,10 @@ export class RemapprJoystickService extends KeylessServiceBase {
         const offered: Record<SystemActionName, boolean> = {
             batteryShow: !!this.capabilities.power?.battery || bound('batteryShow'),
             unpair: radio || bound('unpair'),
+            // shortcut: offered on any radio image (the firmware no-ops without
+            // the peer link); gate on the CLUSTER.PEER_PAIR manifest verb once
+            // the services read the manifest.
+            peerPair: radio || bound('peerPair'),
         }
         return (Object.keys(offered) as SystemActionName[]).filter((n) => offered[n])
     }

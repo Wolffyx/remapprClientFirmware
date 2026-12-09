@@ -22,6 +22,8 @@ import {
     parseClusterLatency,
     latencyPercentileUs,
     buildClusterLatencyArg,
+    buildClusterPeerPairArg,
+    ClusterVerb,
     parseClusterEvent,
     parseClusterConfigRefused,
     ClusterRefuse,
@@ -35,6 +37,7 @@ import {
     buildRequest,
     parseUch,
     ClusterSide,
+    ClusterSideSource,
     KNOWN_NS_VERSION,
     Namespace,
     parseRoleEvent,
@@ -304,7 +307,19 @@ describe('CLUSTER namespace (§7.1)', () => {
         expect(i.mySide).toBe(ClusterSide.RIGHT)
         expect(i.locked).toBe(true)
         expect(i.skew).toBe(false)
+        expect(i.sideConflict).toBe(false)
+        expect(i.mySideSource).toBeUndefined()
         expect(() => parseClusterInfo(d.slice(0, 16))).toThrow(/needs 17/)
+    })
+
+    it('parses the D7 side conflict flag and side source (§5.2)', () => {
+        const d = Uint8Array.from([
+            0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 3, 0, 1, 0x02, 0x01, 3, 2, 1, 0x05, 1,
+        ])
+        const i = parseClusterInfo(d)
+        expect(i.locked).toBe(true)
+        expect(i.sideConflict).toBe(true)
+        expect(i.mySideSource).toBe(ClusterSideSource.INFERRED)
     })
 
     it('parses a GET_LATENCY reply and its percentiles (§11.1)', () => {
@@ -320,6 +335,13 @@ describe('CLUSTER namespace (§7.1)', () => {
         expect(latencyPercentileUs(r.buckets, 100)).toBeNull()
         expect(Array.from(buildClusterLatencyArg(0x0102, true))).toEqual([2, 1, 1])
         expect(() => parseClusterLatency(d.slice(0, 20))).toThrow(/truncated/)
+    })
+
+    it('builds the PEER_PAIR arg (§8.4)', () => {
+        expect(ClusterVerb.PEER_PAIR).toBe(0x09)
+        expect(Array.from(buildClusterPeerPairArg(30))).toEqual([30])
+        expect(Array.from(buildClusterPeerPairArg(0))).toEqual([0])
+        expect(() => buildClusterPeerPairArg(256)).toThrow(/0..255/)
     })
 
     it('parses a GET_MEMBERS page', () => {

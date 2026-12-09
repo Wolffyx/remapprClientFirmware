@@ -171,6 +171,8 @@ export type CanonAction = (
     | { type: 'soft_off' }
     /** Show the battery's charge on the device's own lights / display. */
     | { type: 'battery_show' }
+    /** Pair the two halves over their wireless peer link. */
+    | { type: 'peer_pair' }
     | { type: 'studio_unlock' }
     | { type: 'grave_escape' }
     | { type: 'key_repeat' }
@@ -922,6 +924,9 @@ export type ConfigBoardController =
  *  detent resolution, and the Zephyr relative axis the `gpio-qdec` driver emits.
  *  Emitted as a stock `gpio-qdec` node; binding rotation into the behavior engine
  *  is firmware-side and HIL-deferred. */
+/** The half a side-gated part is on. */
+export type PartSide = 'left' | 'right'
+
 export interface BoardEncoder {
     /** Phase-A GPIO (friendly label or verbatim `&`-spec). */
     a: string
@@ -937,6 +942,9 @@ export interface BoardEncoder {
     idleTimeoutMs?: number
     /** Idle poll period, us; 0 = pin interrupts. Default 5000. */
     idlePollTimeUs?: number
+    /** A same-image split's side this part is on (§5.2): the other half
+     *  leaves it off. */
+    side?: PartSide
 }
 
 // pattern-check: skip plain data interfaces for the input board fields
@@ -988,6 +996,9 @@ export interface BoardSlider {
     function?: 'rgb-brightness'
     deadband?: number
     pollMs?: number
+    /** A same-image split's side this part is on (§5.2): the other half
+     *  leaves it off. */
+    side?: PartSide
 }
 
 export interface ConfigBoard {
@@ -1024,6 +1035,12 @@ export interface ConfigBoard {
     powerOff?: BoardPowerOff
     /** Node-bus ports (remappr,node-bus-port), one per inter-node UART. */
     nodeBus?: BoardNodeBusPort[]
+    /** A same-image split's link (remappr,cluster-port, direction auto):
+     *  at most one, and no node-bus port beside it. */
+    clusterPorts?: BoardClusterPort[]
+    /** The side a half with no side takes when USB is its host link (§5.2,
+     *  the USB-half rule); the firmware's default is left. */
+    usbSide?: 'left' | 'right'
     /** A split board's halves (§3.6): each side's own board fields over the
      *  shared ones above. Board-gen emits one shield per side. */
     sides?: BoardSide[]
@@ -1068,6 +1085,9 @@ export interface BoardSensor {
     spiMaxHz?: number
     /** The pointer (remappr,mouse): native resolution and the DPI range. */
     cpi?: { native: number; min?: number; max?: number; step?: number }
+    /** A same-image split's side this part is on (§5.2): the other half
+     *  leaves it off. */
+    side?: PartSide
 }
 
 /** A devicetree macro token (`ADC_GAIN_1_6`) or a number. */
@@ -1170,6 +1190,9 @@ export interface BoardNodeBusPort {
     dmas?: string
 }
 
+/** A same-image split's port: a node-bus port with no fixed direction. */
+export type BoardClusterPort = Omit<BoardNodeBusPort, 'direction'>
+
 /** The radio chip on SPI. */
 export interface BoardRadioLink {
     spi: string
@@ -1233,7 +1256,7 @@ export interface ConfigMouse {
 /** What a mouse button can do besides report a button: a DEVICE action
  *  (firmware action.h enum remappr_device_action; `dpi` is required for
  *  dpiSet and sniper), or a SYSTEM verb: unpair (forget the dongle and pair
- *  afresh) or batteryShow (show the charge on the
+ *  afresh), peerPair (pair the halves over their peer link) or batteryShow (show the charge on the
  *  mouse's LEDs / display). */
 export interface MouseButtonAction {
     action:
@@ -1244,6 +1267,7 @@ export interface MouseButtonAction {
         | 'sniper'
         | 'batteryShow'
         | 'unpair'
+        | 'peerPair'
     dpi?: number
 }
 
@@ -1284,6 +1308,7 @@ export type JoystickButtonAction =
     | { action: 'axis'; axis: JoystickAxisId; value: number }
     | { action: 'batteryShow' }
     | { action: 'unpair' }
+    | { action: 'peerPair' }
 
 /** Joystick settings compiled to TBL_JOYSTICK + TBL_ACTION_BINDING
  *  (input-layout plan §4). Calibration belongs to the unit and is never here. */

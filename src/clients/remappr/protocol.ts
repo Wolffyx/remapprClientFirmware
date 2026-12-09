@@ -1114,7 +1114,26 @@ export const ClusterVerb = {
     RELAY: 0x07,
     /** One member's capture → arrival latency histogram (§11.1). */
     GET_LATENCY: 0x08,
+    /** Sealed: pair the two halves of an ESB peer link for `u8 seconds`
+     *  (0 ends it); only an image with the peer link lists it (§8.4). */
+    PEER_PAIR: 0x09,
 } as const
+
+/** Member link in GET_MEMBERS / GET_LATENCY (REMAPPR_CLUSTER_LINK_*,
+ *  cluster_ns.h): how the answering node reaches the member. */
+export const ClusterLink = {
+    SELF: 0,
+    NODE_BUS: 1,
+    /** An ESB peer port of the answering node (§8.4). */
+    ESB_PEER: 2,
+} as const
+
+/** PEER_PAIR arg: `u8 seconds`, 0 ends the pairing. */
+export function buildClusterPeerPairArg(seconds: number): Uint8Array {
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 255)
+        throw new Error(`peer pairing seconds ${seconds} out of 0..255`)
+    return Uint8Array.from([seconds])
+}
 
 /** GET_LATENCY flags: zero the counts after the read. */
 export const CLUSTER_LATENCY_FLAG_CLEAR = 0x01
@@ -1132,6 +1151,7 @@ export interface LatencyBucket {
 
 export interface ClusterLatency {
     shortId: number
+    /** ClusterLink. */
     link: number
     buckets: LatencyBucket[]
 }
@@ -1212,6 +1232,8 @@ export function unwrapClusterRelay(data: Uint8Array, memberRequestId: number): U
 export const ClusterIdSource = { NONE: 0, MINTED: 1, BUILD: 2, APP: 3 } as const
 /** Side values: a member index (0 = left, 1 = right); 0xff = unknown. */
 export const ClusterSide = { LEFT: 0, RIGHT: 1, NONE: 0xff } as const
+/** Where a member's side came from (§5.2); a higher source outranks a lower one. */
+export const ClusterSideSource = { NONE: 0, INFERRED: 1, STORED: 2, STRAP: 3 } as const
 /** NS_CLUSTER event ids (SUBSCRIBE_EVENTS class bit 1). */
 export const ClusterEvent = {
     MEMBER_JOINED: 0x01,
@@ -1251,6 +1273,12 @@ export interface ClusterInfo {
     locked: boolean
     /** A member runs alone because of its firmware version. */
     skew: boolean
+    /** §5.2: another half claims the same side and keeps it, so this half runs
+     *  mySide (the complement, or NONE past two sides) instead of its claim. */
+    sideConflict: boolean
+    /** Where the claimed side came from (ClusterSideSource); undefined from
+     *  firmware before D7. */
+    mySideSource?: number
 }
 
 export function parseClusterInfo(d: Uint8Array): ClusterInfo {
@@ -1267,6 +1295,8 @@ export function parseClusterInfo(d: Uint8Array): ClusterInfo {
         mySide: d[15],
         locked: (d[16] & 0x01) !== 0,
         skew: (d[16] & 0x02) !== 0,
+        sideConflict: (d[16] & 0x04) !== 0,
+        mySideSource: d.length > CLUSTER_INFO_LEN ? d[CLUSTER_INFO_LEN] : undefined,
     }
 }
 
@@ -1276,7 +1306,8 @@ export interface ClusterMember {
     uid: Uint8Array
     side: number
     functionBits: number
-    /** 0: the answering node itself; 1: over the node bus. */
+    /** ClusterLink: 0 the answering node itself, 1 over the node bus,
+     *  2 over an ESB peer port. */
     link: number
     role: number
     /** 0..100, or null when unknown. */

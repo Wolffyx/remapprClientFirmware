@@ -329,6 +329,15 @@ describe('RemapprMouseService', () => {
         expect(await ids(HwCap.USB, bound)).toContain('sys:unpair')
     })
 
+    it('offers pair-halves with a radio and binds it as a SYSTEM verb', async () => {
+        const ids = async (hwCaps?: number) =>
+            (await make({ hwCaps }, DOC).svc.controls.getCatalog()).actions.map((a) => a.id)
+        expect(await ids(HwCap.USB)).not.toContain('sys:peerpair')
+        expect(await ids(HwCap.RADIO_2G4)).toContain('sys:peerpair')
+        const bound = applyMouseBinding(DOC, 'back', { a: 'sys:peerpair' })
+        expect(bound.mouse?.buttonActions?.[3]).toEqual({ action: 'peerPair' })
+    })
+
     it('binds show-battery to a button and gives the button back', () => {
         const doc = applyMouseBinding(DOC, 'back', { a: 'sys:battery' })
         expect(doc.mouse?.buttonActions?.[3]).toEqual({ action: 'batteryShow' })

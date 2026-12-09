@@ -18,6 +18,7 @@ import {
     buildRemapprKeyAction,
     REMAPPR_KIND_BATTERY_SHOW,
     REMAPPR_KIND_KEPT,
+    REMAPPR_KIND_PEER_PAIR,
     REMAPPR_KIND_TRANSPARENT,
 } from './actions'
 import { lowerConfigToNeutral, raiseNeutralToConfig } from './configBridge'
@@ -46,6 +47,24 @@ describe('config bridge: show battery', () => {
         const edited = [{ ...layers[0], keys: [layers[0].keys[1], layers[0].keys[1]] }]
         const raised = raiseNeutralToConfig(edited, KEYMAP)
         expect(raised.layers[0].bindings[0]).toEqual({ type: 'battery_show' })
+    })
+})
+
+describe('config bridge: pair halves', () => {
+    const PAIR = parseKeymap(`{
+        "schemaVersion": 1, "kind": "remappr.keymap",
+        "meta": { "name": "P", "target": "zmk" },
+        "keyboard": { "id": "p", "name": "P", "keys": [{"x":0,"y":0}] },
+        "layers": [{ "name": "base", "bindings": [{ "type": "peer_pair" }] }]
+    }`)
+
+    it('lowers peer_pair to its own kind and raises it back', () => {
+        const { layers, diagnostics } = lowerConfigToNeutral(PAIR)
+        expect(diagnostics).toHaveLength(0)
+        expect(layers[0].keys[0].kind).toBe(REMAPPR_KIND_PEER_PAIR)
+        expect(layers[0].keys[0].label.primary).toBe('Pair Halves')
+        const raised = raiseNeutralToConfig(layers, PAIR)
+        expect(raised.layers[0].bindings[0]).toEqual({ type: 'peer_pair' })
     })
 })
 

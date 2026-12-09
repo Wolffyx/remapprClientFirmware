@@ -396,7 +396,9 @@ They do not affect the keymap blob yet; each is consumed by a later phase.
   on `CONFIG_REMAPPR_NODE_BUS`; `node.role: "coordinator"` also turns on the
   static main role. `sideStrap` is the PCB's side strap pin (`side-gpios`:
   high on the right half; `sideStrapActiveLow: true` for one that reads low
-  there).
+  there). `board.usbSide` (`left` or `right`, default left) is the side a half
+  with no side takes when USB is its host link (the USB-half rule), written as
+  every port's `usb-side`.
 - `board.sides` makes one JSON a split board (universal device model §3.6).
   Every key carries the `side` it is wired to (`0` left, `1` right, `2`+ for
   more members), the keys grouped by side in ascending order. Each entry of
@@ -410,8 +412,7 @@ They do not affect the keymap blob yet; each is consumed by a later phase.
   a half's keys after the sides before it. A button's `key` is still its whole-board
   index. The config blob gets the side map (`node.clusterSides`) the sides
   imply unless one is written; a written one that disagrees is a warning.
-  A part tagged with `side` (one shield for both halves) is refused: the
-  firmware has no side-gated parts yet.
+  A part tagged with `side` is refused here: each side lists its own parts.
 
   ```jsonc
   "keyboard": { "keys": [{ "x": 0, "y": 0, "side": 0 }, { "x": 4, "y": 0, "side": 1 }] },
@@ -424,6 +425,31 @@ They do not affect the keymap blob yet; each is consumed by a later phase.
         "matrix": { "rows": ["P0.03"], "cols": ["P1.01"] },
         "nodeBus": [{ "uart": "uart1", "direction": "upstream", "sideStrap": "P1.04" }] }
     ]
+  }
+  ```
+- A **same-image split** (universal device model §5.2) is keys with a `side`
+  and no `board.sides`: both halves run one image, so the shared `board`
+  describes one half and every side has the same number of keys. Board-gen
+  emits one shield, `<id>`, with side 0's keys; the firmware numbers each
+  half by its side. The halves elect their coordinator, so `node.role` is
+  refused, and they link over `board.clusterPorts` (fields as a node-bus
+  port's, no `direction`): one `remappr,cluster-port` with `direction =
+  "auto"`, the node's only port. A part on one half only carries `side`
+  (`left` or `right`) on `encoders`, `sliders` and `sensor`, the parts the
+  firmware can start late: its node gets `zephyr,deferred-init` and a
+  `remappr,side-parts` node lists it, so the half that learns its side
+  starts its own and leaves the other's off. A display (its panel comes up
+  only at boot) and the haptic actuator refuse `side`. Past two sides the
+  defconfig sets `CONFIG_REMAPPR_KB_CLUSTER_SIDES`.
+
+  ```jsonc
+  "keyboard": { "keys": [{ "x": 0, "y": 0, "side": 0 }, { "x": 4, "y": 0, "side": 1 }] },
+  "board": {
+    "controller": "nucleo_u5a5zj_q",
+    "matrix": { "rows": ["PE11"], "cols": ["PF15"] },
+    "clusterPorts": [{ "uart": "usart2", "sideStrap": "PB2" }],
+    "usbSide": "right",
+    "sliders": [{ "adc": { "adc": "adc1", "channel": 1 }, "side": "left" }]
   }
   ```
 - `board.radioLink` is the radio chip on SPI (`remappr,spi-link`): `spi` (the

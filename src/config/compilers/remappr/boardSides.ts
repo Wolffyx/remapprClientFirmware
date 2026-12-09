@@ -5,10 +5,12 @@
 // board fields over the shared ones. Board-gen builds one shield per side, each
 // half its own image serving its own layout (the §7.6 heterogeneous path: the
 // app composes the halves with each member's position_base). A same-image split
-// needs firmware support that does not exist yet, so it is refused here; a part
-// tagged `side` is refused by the schema (BoardWithSidesSchema).
+// (§5.2, D7 part 4) is keys carrying `side` with no `board.sides`: one shield,
+// one shared board describing one half, every side the same size; its parts
+// tagged `side` are held back on the other half (boardLink emitSideParts).
 
 import type { DiagnosticBag } from '../../diagnostics'
+import type { PeripheralFragment } from './boardHardware'
 import type { BoardSide, ConfigBoard, ConfigClusterSide, ConfigKeymap } from '../../types'
 
 /** The shield-name suffix of a cluster side: left, right, then side2, side3… */
@@ -19,10 +21,6 @@ export interface SideView {
     side: number
     config: ConfigKeymap
 }
-
-const SAME_IMAGE =
-    'needs side-gated parts in the firmware (universal device model §2.2), which it ' +
-    'does not have yet'
 
 /** Every key on a listed side, and the sides in ascending runs: the cluster
  *  numbers each side's positions after the sides before it (TBL_CLUSTER v2),
@@ -103,14 +101,7 @@ function sideView(
  *  board without `board.sides` (it builds as one shield). */
 export function sideViews(config: ConfigKeymap, diag: DiagnosticBag): SideView[] {
     const { sides = [], ...shared }: ConfigBoard = config.board ?? {}
-    if (sides.length === 0) {
-        if (config.keyboard.keys.some((k) => k.side !== undefined))
-            diag.error(
-                `keys carry "side" but board.sides is not set: a same-image split ${SAME_IMAGE}`,
-                ['keyboard', 'keys'],
-            )
-        return []
-    }
+    if (sides.length === 0) return []
     const known = new Set<number>()
     sides.forEach((s, i) => {
         if (known.has(s.side)) diag.error(`side ${s.side} is listed twice`, ['board', 'sides', i])
@@ -118,6 +109,49 @@ export function sideViews(config: ConfigKeymap, diag: DiagnosticBag): SideView[]
     })
     checkKeySides(config, known, diag)
     return [...sides].sort((a, b) => a.side - b.side).map((s) => sideView(config, shared, s, diag))
+}
+
+/** A same-image split (§5.2): keys carry `side`, `board.sides` is absent and
+ *  one shared board describes one half. Its one view is side 0's keys and
+ *  layers, with every part (a part tagged with a side is held back on the
+ *  other half) and no fixed role: the halves elect. `sides` is how many. */
+export function sameImageView(
+    config: ConfigKeymap,
+    diag: DiagnosticBag,
+): (SideView & { sides: number }) | undefined {
+    const keys = config.keyboard.keys
+    if ((config.board?.sides ?? []).length > 0 || !keys.some((k) => k.side !== undefined))
+        return undefined
+    const counts = new Map<number, number>()
+    keys.forEach((k) => {
+        if (k.side !== undefined) counts.set(k.side, (counts.get(k.side) ?? 0) + 1)
+    })
+    const known = new Set([...counts.keys()].filter((s) => s < counts.size))
+    checkKeySides(config, known, diag)
+    if (known.size !== counts.size)
+        diag.error(`a same-image split numbers its sides 0, 1, … with none missing`, [
+            'keyboard',
+            'keys',
+        ])
+    if (new Set(counts.values()).size > 1)
+        diag.error(
+            `every side of a same-image split has the same keys (one image scans one ` +
+                `matrix): ${[...counts].map(([s, n]) => `side ${s} has ${n}`).join(', ')}`,
+            ['keyboard', 'keys'],
+        )
+    if (config.node?.role !== undefined)
+        diag.error(`a same-image split elects its coordinator: leave node.role out`, [
+            'node',
+            'role',
+        ])
+    if ((config.board?.nodeBus ?? []).length > 0)
+        diag.error(
+            `two same-image halves cannot both face down a node-bus port: use board.clusterPorts`,
+            ['board', 'nodeBus'],
+        )
+    const view = sideView(config, config.board ?? {}, { side: 0 }, diag)
+    const { role: _elected, ...node } = view.config.node ?? {}
+    return { ...view, config: { ...view.config, node }, sides: counts.size }
 }
 
 /** A side of `n` positions as the firmware reports a node (one row of up to
@@ -161,4 +195,50 @@ export function clusterSidesFor(
             ['node', 'clusterSides'],
         )
     return written
+}
+
+/** Parts held back on the other half of a same-image split (§5.2, D7 part 4):
+ *  each tagged part's node gets zephyr,deferred-init and one remappr,side-parts
+ *  node lists them by side, so the firmware starts one list once it knows its
+ *  side. The labels are the ones the encoder, slider and sensor emitters write. */
+export function emitSideParts(
+    config: ConfigKeymap,
+    sameImage: boolean,
+    diag: DiagnosticBag,
+): PeripheralFragment {
+    const b = config.board ?? {}
+    const tagged = [
+        ...(b.encoders ?? []).map((e, i) => ({ side: e.side, label: `qdec_${i}`, path: ['encoders', i] })),
+        ...(b.sliders ?? []).map((s, i) => ({ side: s.side, label: `slider_${i}`, path: ['sliders', i] })),
+        { side: b.sensor?.side, label: 'remappr_sensor', path: ['sensor'] },
+    ].filter((p) => p.side !== undefined)
+    if (tagged.length === 0) return { includes: [], nodes: [], kconfig: [] }
+    if (!sameImage) {
+        tagged.forEach((p) =>
+            diag.error(`a part's "side" is for a same-image split: the keys carry "side"`, [
+                'board',
+                ...p.path,
+                'side',
+            ]),
+        )
+        return { includes: [], nodes: [], kconfig: [] }
+    }
+    const list = (side: string): string[] => {
+        const labels = tagged.filter((p) => p.side === side).map((p) => `&${p.label}`)
+        return labels.length ? [`\t\t${side} = <${labels.join(' ')}>;`] : []
+    }
+    return {
+        includes: [],
+        nodes: [
+            ...tagged.flatMap((p) => [`&${p.label} {`, `\tzephyr,deferred-init;`, `};`, ``]),
+            `/ {`,
+            `\tside_parts {`,
+            `\t\tcompatible = "remappr,side-parts";`,
+            ...list('left'),
+            ...list('right'),
+            `\t};`,
+            `};`,
+        ],
+        kconfig: [],
+    }
 }

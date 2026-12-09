@@ -313,6 +313,9 @@ export const ActionObjectSchema = z.discriminatedUnion('type', [
             "Show the battery's charge on the device's own lights or display.",
         ),
     z
+        .object({ type: z.literal('peer_pair') })
+        .describe('Pair the two halves over their wireless peer link.'),
+    z
         .object({ type: z.literal('studio_unlock') })
         .describe('Unlock the keyboard for ZMK Studio live editing.'),
     z
@@ -1066,6 +1069,12 @@ export const BoardControllerSchema = z
  * validated + preserved verbatim (open objects), but consumed by later phases —
  * `node`/`firmware` do not yet reach the blob and `board` feeds the future
  * DT/Kconfig generator, so the keymap compiler ignores them for now. */
+/** A same-image split's side a part is on (§5.2): the other half leaves it off. */
+const PartSideSchema = z
+    .enum(['left', 'right'])
+    .optional()
+    .describe('A same-image split: the half this part is on; the other leaves it off.')
+
 export const BoardSchema = z
     .looseObject({
         controller: BoardControllerSchema.optional(),
@@ -1139,6 +1148,7 @@ export const BoardSchema = z
                             'Poll period while idle instead of a pin interrupt, us ' +
                                 '(default 5000; 0 leaves it out, so the pins interrupt).',
                         ),
+                    side: PartSideSchema,
                 }),
             )
             .optional()
@@ -1148,6 +1158,17 @@ export const BoardSchema = z
         statusLeds: z.array(z.lazy(() => BoardStatusLedSchema)).optional(),
         powerOff: z.lazy(() => BoardPowerOffSchema).optional(),
         nodeBus: z.array(z.lazy(() => BoardNodeBusPortSchema)).optional(),
+        clusterPorts: z
+            .array(z.lazy(() => BoardClusterPortSchema))
+            .optional()
+            .describe("A same-image split's link (remappr,cluster-port, direction auto)."),
+        usbSide: z
+            .enum(['left', 'right'])
+            .optional()
+            .describe(
+                'The side a half with no side takes when USB is its host link ' +
+                    '(usb-side on each node-bus port). Default: left.',
+            ),
         radioLink: z.lazy(() => BoardRadioLinkSchema).optional(),
         radio: z.lazy(() => BoardRadioSchema).optional(),
         buttons: z.array(z.lazy(() => BoardButtonSchema)).optional(),
@@ -1186,21 +1207,38 @@ export const BoardSideSchema = BoardSchema.extend({
     side: z.number().int().min(0).max(254).describe('0 left, 1 right, 2+ for N members.'),
 })
 
-const SIDE_GATED =
-    'a part tagged with "side" needs side-gated parts in the firmware (universal ' +
-    'device model §2.2), which it does not have yet: list it under board.sides instead'
+/** The parts a same-image split may hold back per side: each is its own
+ *  device node the firmware can start late (§5.2, D7). A display panel comes
+ *  up only at boot and a haptic actuator is no device, so neither is here. */
+const SIDE_GATEABLE = new Set(['encoders', 'sliders', 'sensor'])
 
-/** Paths of the parts in one board block that carry `side`. */
-function sideTagged(block: Record<string, unknown>, path: (string | number)[]): (string | number)[][] {
+const SIDE_ON_SIDES =
+    'on a board.sides board each side lists its own parts: list it under board.sides instead'
+const sideNotGateable = (field: string): string =>
+    `"side" holds back a part the firmware can start late (encoders, sliders, sensor); ` +
+    `board.${field} cannot be`
+
+/** The parts in one board block that carry `side`, with their field. */
+function sideTagged(
+    block: Record<string, unknown>,
+    path: (string | number)[],
+): { field: string; path: (string | number)[] }[] {
     return Object.entries(block).flatMap(([field, value]) => {
         if (field === 'sides') return []
         const items: unknown[] = Array.isArray(value) ? value : [value]
         return items.flatMap((item, i) =>
             item !== null && typeof item === 'object' && 'side' in item
-                ? [[...path, field, ...(Array.isArray(value) ? [i] : [])]]
+                ? [{ field, path: [...path, field, ...(Array.isArray(value) ? [i] : [])] }]
                 : [],
         )
     })
+}
+
+/** Why a `side` on board.<field> is refused, or undefined when it is not. */
+function sideTagMessage(field: string, onSidesBoard: boolean): string | undefined {
+    if (onSidesBoard) return SIDE_ON_SIDES
+    if (SIDE_GATEABLE.has(field)) return undefined
+    return sideNotGateable(field)
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -1212,11 +1250,14 @@ export const BoardWithSidesSchema = z.preprocess(
         // a `side` on a part would vanish and the part land on every half.
         if (!isRecord(raw)) return raw
         const sides = Array.isArray(raw.sides) ? raw.sides : []
-        const paths = [
+        const tagged = [
             ...sideTagged(raw, []),
             ...sides.flatMap((s, i) => (isRecord(s) ? sideTagged(s, ['sides', i]) : [])),
         ]
-        for (const path of paths) ctx.addIssue({ code: 'custom', message: SIDE_GATED, path, input: raw })
+        for (const { field, path } of tagged) {
+            const message = sideTagMessage(field, sides.length > 0)
+            if (message) ctx.addIssue({ code: 'custom', message, path, input: raw })
+        }
         return raw
     },
     BoardSchema.extend({
@@ -1239,6 +1280,7 @@ export const MouseButtonActionSchema = z
             'sniper',
             'batteryShow',
             'unpair',
+            'peerPair',
         ]),
         dpi: DPI.optional(),
     })
@@ -1463,6 +1505,7 @@ export const BoardSensorSchema = z
                 'The pointer (remappr,mouse): the native resolution and the DPI ' +
                     'range a config or the app may pick (default 100..3200 by 100).',
             ),
+        side: PartSideSchema,
     })
     .describe('A motion sensor on SPI, for the board generator.')
 
@@ -1492,6 +1535,7 @@ export const BoardSliderSchema = z
             .describe('What it controls while the config binds it to nothing.'),
         deadband: z.number().int().min(0).max(255).optional(),
         pollMs: z.number().int().positive().optional(),
+        side: PartSideSchema,
     })
     .describe('An analog slider on an ADC channel (remappr,slider).')
 
@@ -1724,6 +1768,10 @@ export const BoardNodeBusPortSchema = z
     })
     .describe('One node-bus port: an inter-node link on a UART (remappr,node-bus-port).')
 
+export const BoardClusterPortSchema = BoardNodeBusPortSchema.omit({ direction: true }).describe(
+    "A same-image split's link on a UART (remappr,cluster-port, direction auto).",
+)
+
 export const BoardRadioLinkSchema = z
     .object({
         spi: z.string().min(1).describe('Node label of the SPI bus to the radio chip.'),
@@ -1860,6 +1908,7 @@ export const JoystickButtonActionSchema = z
         }),
         z.object({ action: z.literal('batteryShow') }),
         z.object({ action: z.literal('unpair') }),
+        z.object({ action: z.literal('peerPair') }),
         z.object({
             action: z.literal('axis'),
             axis: z.enum(JOYSTICK_AXES),

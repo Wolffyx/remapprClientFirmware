@@ -110,6 +110,16 @@ describe('a split board (board.sides)', () => {
         )
     })
 
+    it('writes board.usbSide as every port\'s usb-side, and nothing by default', () => {
+        expect(left).not.toContain('usb-side')
+        const u = compile(split({ board: { usbSide: 'right' } }))
+        expect(errors(u)).toEqual([])
+        for (const half of ['left', 'right'])
+            expect(file(u, `boards/shields/split_${half}/split_${half}.overlay`)).toContain(
+                'usb-side = "right";',
+            )
+    })
+
     it('builds side numbering into both halves, and not into a one-piece board', () => {
         for (const half of ['left', 'right'])
             expect(file(r, `boards/shields/split_${half}/Kconfig.defconfig`)).toMatch(
@@ -134,22 +144,14 @@ describe('a split board (board.sides)', () => {
     })
 })
 
-describe('board.sides refuses what the firmware cannot build yet', () => {
-    it('a part tagged with a side (same-image split), before its schema drops the tag', () => {
+describe('board.sides refuses what the firmware cannot build', () => {
+    it('a part tagged with a side, before its schema drops the tag', () => {
         expect(() => compile(split({ board: { buttons: [{ key: 4, pin: 'PC13', side: 1 }] } }))).toThrow(
-            /side-gated parts/,
+            /list it under board.sides/,
         )
         const json = JSON.parse(split())
-        json.board.sides[1].encoders[0].side = 1
-        expect(() => compile(JSON.stringify(json))).toThrow(/side-gated parts/)
-    })
-
-    it('keys with a side but no board.sides', () => {
-        const json = JSON.parse(split())
-        delete json.board.sides
-        json.board.matrix = { diode: 'row2col', rows: ['PE11'], cols: ['PF15', 'PE13'] }
-        json.board.controller = 'nucleo_u5a5zj_q'
-        expect(errors(compile(JSON.stringify(json))).some((e) => /same-image split/.test(e))).toBe(true)
+        json.board.sides[1].encoders[0].side = 'right'
+        expect(() => compile(JSON.stringify(json))).toThrow(/list it under board.sides/)
     })
 
     it('keys not grouped by side, or on no listed side', () => {
@@ -220,5 +222,128 @@ describe('the side map a split board implies (TBL_CLUSTER v2)', () => {
         const { sides, diagnostics } = sidesOf(split({ node: { clusterSides: written } }))
         expect(sides).toEqual(written)
         expect(diagnostics.some((d) => d.level === 'warn' && /disagrees/.test(d.message))).toBe(true)
+    })
+})
+
+/** A 2 + 2 same-image split (§5.2, D7 part 4): one U5A5 board for both halves,
+ *  a side strap on the one cluster port, the slider on the left half only. */
+function sameImage(over: { keys?: Json[]; board?: Json; node?: Json } = {}): string {
+    return JSON.stringify({
+        schemaVersion: 1,
+        kind: 'remappr.keymap',
+        meta: { name: 'Same', target: 'zmk' },
+        keyboard: {
+            id: 'same',
+            name: 'Same',
+            keys: over.keys ?? [
+                { x: 0, y: 0, side: 0 },
+                { x: 1, y: 0, side: 0 },
+                { x: 4, y: 0, side: 1 },
+                { x: 5, y: 0, side: 1 },
+            ],
+        },
+        layers: [{ name: 'base', bindings: ['A', 'B', 'C', 'D'] }],
+        ...(over.node ? { node: over.node } : {}),
+        board: {
+            controller: 'nucleo_u5a5zj_q',
+            matrix: { diode: 'row2col', rows: ['PE11'], cols: ['PF15', 'PE13'] },
+            clusterPorts: [{ uart: 'usart2', sideStrap: 'PB2' }],
+            usbSide: 'right',
+            sliders: [{ adc: { adc: 'adc1', channel: 1 }, side: 'left' }],
+            ...over.board,
+        },
+    })
+}
+
+describe('a same-image split (keys with a side, no board.sides)', () => {
+    const r = compile(sameImage())
+    const o = file(r, 'boards/shields/same/same.overlay')
+    const kc = file(r, 'boards/shields/same/Kconfig.defconfig')
+
+    it('builds one shield of one half, numbered by side', () => {
+        expect(errors(r)).toEqual([])
+        expect(r.files.map((f) => f.filename)).toEqual([
+            'boards/shields/same/same.overlay',
+            'boards/shields/same/Kconfig.shield',
+            'boards/shields/same/Kconfig.defconfig',
+        ])
+        expect(o).toMatch(/KEY\(&x 0 &y 0\)\s+KEY\(&x 1 &y 0\)/)
+        expect(o).not.toContain('&x 4')
+        expect(kc).toMatch(/config REMAPPR_NODE_BUS_POSITION_FWD\n\tdefault y/)
+        expect(kc).not.toContain('REMAPPR_KB_CLUSTER_SIDES')
+    })
+
+    it('links over one auto cluster port with the strap and the USB side, and no fixed role', () => {
+        expect(o).toContain('compatible = "remappr,cluster-port";')
+        expect(o).toContain('transport = "uart";')
+        expect(o).toContain('bus = <&usart2>;')
+        expect(o).toContain('direction = "auto";')
+        expect(o).toMatch(/side-gpios = <&gpiob 2 \(GPIO_ACTIVE_HIGH \| GPIO_PULL_DOWN\)>;/)
+        expect(o).toContain('usb-side = "right";')
+        expect(o).not.toContain('remappr,node-bus-port')
+        expect(kc).toMatch(/config REMAPPR_NODE_BUS\n\tdefault y/)
+        expect(kc).not.toContain('REMAPPR_NODE_BUS_MAIN')
+    })
+
+    it('holds a side-tagged part back on the other half', () => {
+        expect(o).toContain('&slider_0 {\n\tzephyr,deferred-init;\n};')
+        expect(o).toContain('compatible = "remappr,side-parts";')
+        expect(o).toContain('left = <&slider_0>;')
+        expect(o).not.toMatch(/\bright = </)
+    })
+
+    it('writes the side count past two', () => {
+        const keys = [0, 1, 2].flatMap((side) => [
+            { x: side * 4, y: 0, side },
+            { x: side * 4 + 1, y: 0, side },
+        ])
+        const three = compile(
+            sameImage({ keys }).replace('"bindings":["A","B","C","D"]', '"bindings":["A","B","C","D","E","F"]'),
+        )
+        expect(errors(three)).toEqual([])
+        expect(file(three, 'boards/shields/same/Kconfig.defconfig')).toMatch(
+            /config REMAPPR_KB_CLUSTER_SIDES\n\tdefault 3/,
+        )
+    })
+
+    it.skipIf(!TC)('and passes dtc', () => {
+        const d = dtcCheck(TC!, o)
+        expect(d.log).toBe('')
+        expect(d.ok).toBe(true)
+    })
+})
+
+describe('a same-image split refuses', () => {
+    const has = (json: string, re: RegExp): boolean => errors(compile(json)).some((e) => re.test(e))
+
+    it('sides of different sizes', () => {
+        const keys = [
+            { x: 0, y: 0, side: 0 },
+            { x: 1, y: 0, side: 0 },
+            { x: 4, y: 0, side: 1 },
+        ]
+        const three = sameImage({ keys }).replace('"bindings":["A","B","C","D"]', '"bindings":["A","B","C"]')
+        expect(has(three, /the same keys/)).toBe(true)
+    })
+
+    it('a fixed role, and a node-bus port', () => {
+        expect(has(sameImage({ node: { role: 'coordinator' } }), /elects its coordinator/)).toBe(true)
+        expect(has(sameImage({ board: { nodeBus: [{ uart: 'usart3' }] } }), /use board.clusterPorts/)).toBe(true)
+    })
+
+    it('a side on a part the firmware cannot start late', () => {
+        expect(() =>
+            compile(sameImage({ board: { haptic: { pwm: 'pwm1', channel: 1, periodNs: 1000, side: 'left' } } })),
+        ).toThrow(/board.haptic cannot be/)
+    })
+
+    it('a part side or a cluster port on a one-piece board', () => {
+        const keys = [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+        ]
+        const one = sameImage({ keys }).replace('"bindings":["A","B","C","D"]', '"bindings":["A","B"]')
+        expect(has(one, /is for a same-image split/)).toBe(true)
+        expect(has(one, /same-image split's link/)).toBe(true)
     })
 })
