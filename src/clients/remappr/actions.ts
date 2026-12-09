@@ -6,7 +6,7 @@
 // momentary / toggle / transparent). Richer canonical actions lower to
 // transparent for display and survive in the config across a raise (configBridge).
 import type { ActionType, KeyAction, KeyLabel } from '../../types'
-import type { BehaviorFamilies, BehaviorFamily } from './protocol'
+import { BLE_PEER_LATENCY_NOTE, type BehaviorFamilies, type BehaviorFamily } from './protocol'
 
 export const REMAPPR_KIND_TRANSPARENT = 'remappr:trans'
 export const REMAPPR_KIND_KEYPRESS = 'remappr:kp'
@@ -92,14 +92,17 @@ const KIND_FAMILY: Readonly<Record<string, BehaviorFamily>> = {
 export function buildRemapprActionTypes(
     maxLayers: number,
     families: BehaviorFamilies | null = null,
+    blePeer = false,
 ): ActionType[] {
-    return allRemapprActionTypes(maxLayers).filter((t) => {
+    return allRemapprActionTypes(maxLayers, blePeer).filter((t) => {
         const family = KIND_FAMILY[t.id]
         return family === undefined || (families?.[family] ?? true)
     })
 }
 
-function allRemapprActionTypes(maxLayers: number): ActionType[] {
+/** `blePeer`: the image's peer link is BLE, so "Pair Halves" carries the
+ *  latency note (§8.5). */
+function allRemapprActionTypes(maxLayers: number, blePeer: boolean): ActionType[] {
     return [
         {
             id: REMAPPR_KIND_TRANSPARENT,
@@ -189,7 +192,9 @@ function allRemapprActionTypes(maxLayers: number): ActionType[] {
         {
             id: REMAPPR_KIND_PEER_PAIR,
             displayName: 'Pair Halves',
-            description: 'Pair the two halves over their wireless peer link',
+            description: blePeer
+                ? `Pair the two halves over their BLE peer link (${BLE_PEER_LATENCY_NOTE})`
+                : 'Pair the two halves over their wireless peer link',
             slots: [],
         },
     ]

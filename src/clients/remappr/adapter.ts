@@ -341,6 +341,7 @@ export const remapprAdapter: FirmwareAdapter = {
                       : {}),
                 ...(loaded.deviceBlob ? { deviceBlob: loaded.deviceBlob } : {}),
                 limits: discovery.limits,
+                ...(discovery.blePeer ? { blePeer: true } : {}),
                 hwCaps: discovery.personality?.hwCaps,
                 sensor,
                 // A firmware that draws screens from its config serves the

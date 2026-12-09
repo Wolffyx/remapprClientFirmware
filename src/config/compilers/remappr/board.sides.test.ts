@@ -313,6 +313,43 @@ describe('a same-image split (keys with a side, no board.sides)', () => {
     })
 })
 
+/** The same split over a BLE peer link (§8.5) on nRF52840 halves. */
+const blePeer = (controller = 'nrf52840dk/nrf52840'): string =>
+    sameImage({
+        board: {
+            controller,
+            matrix: { diode: 'row2col', rows: ['P0.3'], cols: ['P0.4', 'P0.28'] },
+            clusterPorts: [{ transport: 'ble-peer', sideStrap: 'P0.11', label: 'peer' }],
+            sliders: undefined,
+        },
+    })
+
+describe('a same-image split over a BLE peer link', () => {
+    const r = compile(blePeer())
+    const o = file(r, 'boards/shields/same/same.overlay')
+    const kc = file(r, 'boards/shields/same/Kconfig.defconfig')
+
+    it('emits a ble-peer cluster port with no bus, the strap and the USB side', () => {
+        expect(errors(r)).toEqual([])
+        expect(o).toContain('compatible = "remappr,cluster-port";')
+        expect(o).toContain('transport = "ble-peer";')
+        expect(o).toContain('direction = "auto";')
+        expect(o).toMatch(/side-gpios = <&gpio0 11 /)
+        expect(o).toContain('usb-side = "right";')
+        expect(o).toContain('label = "peer";')
+        expect(o).not.toMatch(/bus = </)
+    })
+
+    it('takes Bluetooth and the BLE peer as the peer link', () => {
+        expect(kc).toMatch(/config BT\n\tdefault y/)
+        expect(kc).toMatch(/choice REMAPPR_CLUSTER_PEER_LINK\n\tdefault REMAPPR_CLUSTER_BLE_PEER\nendchoice/)
+    })
+
+    it('is refused on a half that is not a single-chip nRF', () => {
+        expect(errors(compile(blePeer('nucleo_u5a5zj_q'))).some((e) => /single-chip nRF/.test(e))).toBe(true)
+    })
+})
+
 describe('a same-image split refuses', () => {
     const has = (json: string, re: RegExp): boolean => errors(compile(json)).some((e) => re.test(e))
 

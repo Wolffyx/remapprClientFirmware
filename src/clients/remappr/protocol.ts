@@ -1126,7 +1126,14 @@ export const ClusterLink = {
     NODE_BUS: 1,
     /** An ESB peer port of the answering node (§8.4). */
     ESB_PEER: 2,
+    /** A BLE peer port of the answering node (§8.5). */
+    BLE_PEER: 3,
 } as const
+
+/** What the app shows before a BLE peer pairing (§8.5, ruling Q4): the link is
+ *  opt-in, and pairing is the opt-in. */
+export const BLE_PEER_LATENCY_NOTE = '≥ 7.5 ms, not for gaming'
+
 
 /** PEER_PAIR arg: `u8 seconds`, 0 ends the pairing. */
 export function buildClusterPeerPairArg(seconds: number): Uint8Array {
@@ -1276,6 +1283,9 @@ export interface ClusterInfo {
     /** §5.2: another half claims the same side and keeps it, so this half runs
      *  mySide (the complement, or NONE past two sides) instead of its claim. */
     sideConflict: boolean
+    /** §8.5: this image's peer link is BLE, so pairing the halves adds at least
+     *  7.5 ms (BLE_PEER_LATENCY_NOTE); false from firmware before the flag. */
+    blePeer: boolean
     /** Where the claimed side came from (ClusterSideSource); undefined from
      *  firmware before D7. */
     mySideSource?: number
@@ -1296,6 +1306,7 @@ export function parseClusterInfo(d: Uint8Array): ClusterInfo {
         locked: (d[16] & 0x01) !== 0,
         skew: (d[16] & 0x02) !== 0,
         sideConflict: (d[16] & 0x04) !== 0,
+        blePeer: (d[16] & 0x08) !== 0,
         mySideSource: d.length > CLUSTER_INFO_LEN ? d[CLUSTER_INFO_LEN] : undefined,
     }
 }
@@ -1307,7 +1318,7 @@ export interface ClusterMember {
     side: number
     functionBits: number
     /** ClusterLink: 0 the answering node itself, 1 over the node bus,
-     *  2 over an ESB peer port. */
+     *  2 over an ESB peer port, 3 over a BLE peer port. */
     link: number
     role: number
     /** 0..100, or null when unknown. */
