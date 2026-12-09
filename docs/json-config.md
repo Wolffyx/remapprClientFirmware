@@ -452,6 +452,21 @@ They do not affect the keymap blob yet; each is consumed by a later phase.
     "sliders": [{ "adc": { "adc": "adc1", "channel": 1 }, "side": "left" }]
   }
   ```
+
+  Wireless halves link over BLE instead (§8.5 of the device model):
+  `{ "transport": "ble-peer" }`, with an optional `sideStrap`,
+  `sideStrapActiveLow` and `label`, and no UART. The port has no bus, and the
+  defconfig turns on Bluetooth and picks the BLE peer as the image's peer link.
+  Single-chip nRF halves only. The link adds at least 7.5 ms (not for gaming),
+  and pairing the halves is the opt-in: the "Pair Halves" action says so on a
+  BLE peer image (GET_CLUSTER_INFO flags bit 3).
+
+  ```jsonc
+  "board": {
+    "controller": "nrf52840dk/nrf52840",
+    "clusterPorts": [{ "transport": "ble-peer", "sideStrap": "P0.11" }]
+  }
+  ```
 - `board.radioLink` is the radio chip on SPI (`remappr,spi-link`): `spi` (the
   bus label), `dataReady`, optional `cs`, `reset` and `spiMaxHz` (8 MHz). It
   picks the SPI radio backend.

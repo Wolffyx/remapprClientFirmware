@@ -1037,7 +1037,7 @@ export interface ConfigBoard {
     nodeBus?: BoardNodeBusPort[]
     /** A same-image split's link (remappr,cluster-port, direction auto):
      *  at most one, and no node-bus port beside it. */
-    clusterPorts?: BoardClusterPort[]
+    clusterPorts?: (BoardClusterPort | BoardBlePeerPort)[]
     /** The side a half with no side takes when USB is its host link (§5.2,
      *  the USB-half rule); the firmware's default is left. */
     usbSide?: 'left' | 'right'
@@ -1191,7 +1191,17 @@ export interface BoardNodeBusPort {
 }
 
 /** A same-image split's port: a node-bus port with no fixed direction. */
-export type BoardClusterPort = Omit<BoardNodeBusPort, 'direction'>
+export type BoardClusterPort = Omit<BoardNodeBusPort, 'direction'> & { transport?: 'uart' }
+
+/** A same-image split's BLE peer link (§8.5): half to half over BLE, no bus. */
+export interface BoardBlePeerPort {
+    transport: 'ble-peer'
+    /** Side strap pin, fixed by the PCB (§5.2): asserted = right. */
+    sideStrap?: string
+    /** The strap reads low on the right half (default high). */
+    sideStrapActiveLow?: boolean
+    label?: string
+}
 
 /** The radio chip on SPI. */
 export interface BoardRadioLink {

@@ -16,7 +16,7 @@
 // is declared, and the static main role is on for node.role "coordinator".
 import type { DiagnosticBag } from '../../diagnostics'
 import { ROLE_FLAGS } from '../../pinmaps'
-import type { BoardClusterPort, BoardNodeBusPort, ConfigKeymap } from '../../types'
+import type { BoardBlePeerPort, BoardClusterPort, BoardNodeBusPort, ConfigKeymap } from '../../types'
 import type { PeripheralFragment } from './boardHardware'
 import type { PinBook } from './boardPins'
 import { dtDmasOk, dtLabel, dtPhandleOk, dtString } from './dtText'
@@ -60,7 +60,7 @@ const detectFlags = (port: BoardClusterPort): string =>
     port.detectActiveLow ? ROLE_FLAGS.direct : ROLE_FLAGS.input
 
 /** The side strap (§5.2): asserted = right; high unless the JSON says low. */
-const strapFlags = (port: BoardClusterPort): string =>
+const strapFlags = (port: Pick<BoardClusterPort, 'sideStrapActiveLow'>): string =>
     port.sideStrapActiveLow ? ROLE_FLAGS.direct : ROLE_FLAGS.input
 
 /** One UART per port, at most one upstream port, and none on the main. */
@@ -182,6 +182,8 @@ export function emitClusterPorts(
         ])
     if (ports.length > 1 || (config.board?.nodeBus ?? []).length > 0)
         diag.error(`an auto cluster port must be the node's only port`, ['board', 'clusterPorts'])
+    const ble = ports.find((p): p is BoardBlePeerPort => p.transport === 'ble-peer')
+    if (ble) return blePeerPort(config, ble, book, diag)
     const head = (i: number, uart: string): string[] => [
         `\tcluster_port_${i}: cluster_port_${i} {`,
         `\t\tcompatible = "remappr,cluster-port";`,
@@ -190,8 +192,49 @@ export function emitClusterPorts(
         `\t\tdirection = "auto";`,
     ]
     return {
-        ...uartPorts(config, ports, 'clusterPorts', head, book, diag),
+        ...uartPorts(config, ports as BoardClusterPort[], 'clusterPorts', head, book, diag),
         kconfig: [``, `# The cluster port from board.clusterPorts.`, `config REMAPPR_NODE_BUS`, `\tdefault y`],
+    }
+}
+
+/** A BLE peer cluster port (§8.5): no bus; the image takes Bluetooth and the
+ *  BLE peer as its peer link. Single-chip nRF only (ruling 6). */
+function blePeerPort(
+    config: ConfigKeymap,
+    port: BoardBlePeerPort,
+    book: PinBook,
+    diag: DiagnosticBag,
+): PeripheralFragment {
+    const path = ['board', 'clusterPorts', 0]
+    if (book.target.soc !== 'nrf')
+        diag.error(`a ble-peer cluster port needs a single-chip nRF half (§8.5)`, [...path, 'transport'])
+    return {
+        includes: [],
+        nodes: [
+            `/ {`,
+            `	cluster_port_0: cluster_port_0 {`,
+            `		compatible = "remappr,cluster-port";`,
+            `		transport = "ble-peer";`,
+            `		direction = "auto";`,
+            ...(port.sideStrap
+                ? [`		side-gpios = <${book.spec(port.sideStrap, strapFlags(port), [...path, 'sideStrap'])}>;`]
+                : []),
+            ...(config.board?.usbSide ? [`		usb-side = "${config.board.usbSide}";`] : []),
+            ...(port.label ? [`		label = "${dtString(port.label, diag, [...path, 'label'])}";`] : []),
+            `	};`,
+            `};`,
+        ],
+        kconfig: [
+            ``,
+            `# The BLE peer cluster port from board.clusterPorts (§8.5).`,
+            `config REMAPPR_NODE_BUS`,
+            `\tdefault y`,
+            `config BT`,
+            `\tdefault y`,
+            `choice REMAPPR_CLUSTER_PEER_LINK`,
+            `\tdefault REMAPPR_CLUSTER_BLE_PEER`,
+            `endchoice`,
+        ],
     }
 }
 
