@@ -169,6 +169,9 @@ export interface RemapprServiceDeps {
     /** Cluster-diagnostics facade — set on a directly-attached node advertising
      *  Cap.CLUSTER_DIAG; omitted on the dongle and read-only node views. */
     cluster?: ClusterApi
+    /** §8.5: the image's peer link is BLE; the "Pair Halves" action then carries
+     *  the latency note (BLE_PEER_LATENCY_NOTE). */
+    blePeer?: boolean
     /** §5.2-E unicode input-method facade — set on a directly-attached node
      *  advertising Cap.UNICODE; omitted otherwise. */
     unicode?: UnicodeApi
@@ -221,6 +224,7 @@ export class RemapprKeyboardService
     public readonly nodes?: NodesApi
     /** Cluster diagnostics + live role events (§N4b-3) — present on a directly-
      *  attached node advertising Cap.CLUSTER_DIAG; omitted otherwise. */
+    private readonly blePeer: boolean
     public readonly cluster?: ClusterApi
     /** §5.2-E host input method for `&unicode` bindings — present on a directly-
      *  attached node advertising Cap.UNICODE; omitted otherwise. */
@@ -329,6 +333,7 @@ export class RemapprKeyboardService
         this.hostValues = deps.hostValues
         this.screens = deps.screens
         this.limits = deps.limits
+        this.blePeer = deps.blePeer ?? false
         this.deviceInfo = deps.deviceInfo
         // Knob slots from the device's layout so its turns validate on export.
         const active = deps.layouts.find((l) => l.id === deps.activeLayoutId)
@@ -786,7 +791,11 @@ export class RemapprKeyboardService
     /* ── action catalog ─────────────────────────────────────────────────── */
 
     async listActionTypes(): Promise<ActionType[]> {
-        return buildRemapprActionTypes(this.maxLayers, this.limits?.families ?? null)
+        return buildRemapprActionTypes(
+            this.maxLayers,
+            this.limits?.families ?? null,
+            this.blePeer,
+        )
     }
 
     buildKeyAction(kind: string, params: number[]): KeyAction {

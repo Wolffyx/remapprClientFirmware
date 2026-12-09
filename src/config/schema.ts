@@ -1768,9 +1768,30 @@ export const BoardNodeBusPortSchema = z
     })
     .describe('One node-bus port: an inter-node link on a UART (remappr,node-bus-port).')
 
-export const BoardClusterPortSchema = BoardNodeBusPortSchema.omit({ direction: true }).describe(
-    "A same-image split's link on a UART (remappr,cluster-port, direction auto).",
-)
+export const BoardUartClusterPortSchema = BoardNodeBusPortSchema.omit({ direction: true })
+    .extend({ transport: z.literal('uart').optional().describe('Default.') })
+    .describe("A same-image split's link on a UART (remappr,cluster-port, direction auto).")
+
+export const BoardBlePeerPortSchema = z
+    .object({
+        transport: z.literal('ble-peer'),
+        sideStrap: z
+            .string()
+            .min(1)
+            .optional()
+            .describe('Side strap pin fixed by the PCB: asserted = right half.'),
+        sideStrapActiveLow: z
+            .boolean()
+            .optional()
+            .describe('The strap reads low on the right half (default high).'),
+        label: z.string().min(1).max(16).optional().describe('Port name for logs.'),
+    })
+    .describe(
+        "A same-image split's BLE peer link (remappr,cluster-port, §8.5): half to half " +
+            'over BLE, single-chip nRF only. Pairing adds at least 7.5 ms: not for gaming.',
+    )
+
+export const BoardClusterPortSchema = z.union([BoardBlePeerPortSchema, BoardUartClusterPortSchema])
 
 export const BoardRadioLinkSchema = z
     .object({

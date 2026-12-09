@@ -7,6 +7,7 @@
 // >= 2 unlocks the universal discovery verbs (GET_PERSONALITY_MAP, GET_LIMITS).
 
 import {
+    ClusterVerb,
     Cmd,
     CommonVerb,
     type DeviceInfo,
@@ -16,6 +17,7 @@ import {
     Namespace,
     parseDeviceInfo,
     parseLimits,
+    parseClusterInfo,
     parseManifest,
     parsePersonalityMap,
     type PersonalityMap,
@@ -49,6 +51,10 @@ export interface DiscoveryResult {
     /** GET_MANIFEST, where the COMMON verb mask lists it: each namespace's
      *  ns_version and verbs. Undefined on older firmware and on the dongle. */
     manifest?: Manifest
+    /** §8.5: the image's peer link is BLE (GET_CLUSTER_INFO flags bit3), so
+     *  pairing the halves adds at least 7.5 ms. Read only where the manifest
+     *  lists CLUSTER.PEER_PAIR; undefined elsewhere. */
+    blePeer?: boolean
 }
 
 /** True when the device serves `namespace` (its personality map lists it) and
@@ -158,6 +164,7 @@ export async function discover(
     }
 
     const manifest = await readManifest(rpc, target, personality)
+    const blePeer = await readBlePeer(rpc, target, manifest)
 
     return {
         protoMax: deviceInfo.protoMax,
@@ -166,6 +173,28 @@ export async function discover(
         limits,
         role: personality?.role,
         ...(manifest ? { manifest } : {}),
+        ...(blePeer !== undefined ? { blePeer } : {}),
+    }
+}
+
+/** GET_CLUSTER_INFO's BLE peer flag, only where the manifest lists
+ *  CLUSTER.PEER_PAIR (an image with a peer link): any other device is not
+ *  asked. A failed read leaves it undefined. */
+async function readBlePeer(
+    rpc: RemapprRpc,
+    target: number,
+    manifest: Manifest | undefined,
+): Promise<boolean | undefined> {
+    const cluster = manifest?.namespaces.find((n) => n.namespace === Namespace.CLUSTER)
+    if (!cluster?.verbs.some((v) => v.verb === ClusterVerb.PEER_PAIR)) return undefined
+    try {
+        const r = await rpc.callUniversalPlain(Namespace.CLUSTER, ClusterVerb.GET_INFO, undefined, {
+            targetNode: target,
+            retries: RELAY_READ_RETRIES,
+        })
+        return r.status === Status.OK ? parseClusterInfo(r.data).blePeer : undefined
+    } catch {
+        return undefined /* cluster info unavailable — no label */
     }
 }
 

@@ -11,7 +11,12 @@ import {
     LimitsFeature,
     parseLimits,
 } from './protocol'
-import { buildRemapprActionTypes, REMAPPR_KIND_MOD_TAP, REMAPPR_KIND_TAP_DANCE } from './actions'
+import {
+    buildRemapprActionTypes,
+    REMAPPR_KIND_MOD_TAP,
+    REMAPPR_KIND_PEER_PAIR,
+    REMAPPR_KIND_TAP_DANCE,
+} from './actions'
 import { behaviorFlagsFor } from './service'
 
 const le16 = (v: number): number[] => [v & 0xff, (v >> 8) & 0xff]
@@ -119,5 +124,16 @@ describe('buildRemapprActionTypes families', () => {
         expect(ids).toContain(REMAPPR_KIND_MOD_TAP)
         expect(ids).not.toContain(REMAPPR_KIND_TAP_DANCE)
         expect(ids.length).toBe(buildRemapprActionTypes(4).length - 1)
+    })
+})
+
+describe('Pair Halves on a BLE peer image (§8.5)', () => {
+    const pair = (blePeer: boolean): string =>
+        buildRemapprActionTypes(4, null, blePeer).find((t) => t.id === REMAPPR_KIND_PEER_PAIR)!
+            .description ?? ''
+
+    it('carries the latency note only where the peer link is BLE', () => {
+        expect(pair(true)).toContain('≥ 7.5 ms, not for gaming')
+        expect(pair(false)).not.toContain('7.5 ms')
     })
 })

@@ -322,6 +322,14 @@ describe('CLUSTER namespace (§7.1)', () => {
         expect(i.mySideSource).toBe(ClusterSideSource.INFERRED)
     })
 
+    it('parses the BLE peer flag (bit3, §8.5)', () => {
+        const d = Uint8Array.from([
+            0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 3, 1, 1, 0x02, 0x01, 1, 1, 0, 0x08, 0,
+        ])
+        expect(parseClusterInfo(d).blePeer).toBe(true)
+        expect(parseClusterInfo(Uint8Array.from([...d.slice(0, 16), 0x04, 0])).blePeer).toBe(false)
+    })
+
     it('parses a GET_LATENCY reply and its percentiles (§11.1)', () => {
         const counts = [0, 0, 98, 0, 1, 0, 0, 0, 0, 0, 0, 1]
         const d = Uint8Array.from([1, 2, 0, 1, 12, 7, ...counts.flatMap((c) => [c, 0])])
