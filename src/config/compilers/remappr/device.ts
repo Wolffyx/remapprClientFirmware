@@ -28,7 +28,7 @@ import {
     DongleSet,
     Personality,
     POWER_TBL_LEN,
-    RADIO_TBL_LEN,
+    RADIO_TBL_LEN_V1,
     type SensorTableEntry,
     TableId,
 } from './blobWriter'
@@ -324,8 +324,8 @@ function decodeMouseTables(
     const rt = table(TableId.Radio)
     if (rt) {
         if (rt.version !== 1) return DecodeCode.TABLE_VER
-        if (rt.end - rt.start < RADIO_TBL_LEN) return DecodeCode.TABLE_FRAME
-        out.radio = readRadio(bytes, rt.start)
+        if (rt.end - rt.start < RADIO_TBL_LEN_V1) return DecodeCode.TABLE_FRAME
+        out.radio = readRadio(bytes, rt.start, rt.end)
     }
     const st = table(TableId.Sensor)
     if (st) {

@@ -108,6 +108,25 @@ export const RADIO_FIELDS: DeviceNumberField<RadioNumberKey>[] = [
         defaultValue: 3,
         unit: '',
     },
+    {
+        key: 'pollMs',
+        label: 'Poll period',
+        description:
+            'While a relayed request is open, the node polls this often to collect the next one. 0 turns polling off.',
+        min: 0,
+        max: 40,
+        defaultValue: 1,
+        unit: 'ms',
+    },
+    {
+        key: 'pollLingerMs',
+        label: 'Poll linger',
+        description: 'Keep polling this long after the last reply.',
+        min: 0,
+        max: 5000,
+        defaultValue: 250,
+        unit: 'ms',
+    },
 ]
 
 /** One idle timeout of TBL_POWER: picked from a few durations (0 = never),
