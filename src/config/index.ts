@@ -166,6 +166,7 @@ export {
     clusterError,
     LINK_PROFILE_OPTIONS,
     POWER_TIER_OPTIONS,
+    BLE_HOST_MODE_OPTIONS,
     type LinkKnobField,
     LINK_KNOB_FIELDS,
     LINK_PROFILE_BASE,

@@ -927,6 +927,7 @@ export const LinkProfileKnob = {
     demotionDelayMs: 5,
     handoverMinIntervalMs: 6,
     powerTier: 7,
+    bleHostMode: 8,
 } as const
 
 // The DTO itself is firmware-neutral (see ../configEditing); only the wire
