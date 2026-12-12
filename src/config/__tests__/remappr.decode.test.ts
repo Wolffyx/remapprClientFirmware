@@ -1261,13 +1261,13 @@ describe('node.radio ↔ TBL_RADIO (id 26, device-config plan step 2)', () => {
         return blob
     }
 
-    it('writes the same 8 bytes the firmware golden pins', () => {
+    it('writes the same 12 bytes the firmware golden pins', () => {
         // firmware tests/config_blob/src/test_radio_decode.c test_wire_form_golden
         const blob = build(
-            '{ "radio": { "autoPair": true, "inputRepeats": 4, "keepaliveMs": 20, "beaconLossMs": 600 } }',
+            '{ "radio": { "autoPair": true, "inputRepeats": 4, "keepaliveMs": 20, "beaconLossMs": 600, "pollMs": 1, "pollLingerMs": 250 } }',
         )
         expect(Array.from(tablePayload(blob, TableId.Radio)!)).toEqual([
-            0x0f, 0x00, 0x01, 0x04, 0x14, 0x00, 0x58, 0x02,
+            0x3f, 0x00, 0x01, 0x04, 0x14, 0x00, 0x58, 0x02, 0x01, 0x00, 0xfa, 0x00,
         ])
         const { code, config } = decodeRemapprBlob(blob)
         expect(code).toBe(DecodeCode.OK)
@@ -1276,13 +1276,43 @@ describe('node.radio ↔ TBL_RADIO (id 26, device-config plan step 2)', () => {
             inputRepeats: 4,
             keepaliveMs: 20,
             beaconLossMs: 600,
+            pollMs: 1,
+            pollLingerMs: 250,
         })
+    })
+
+    it('keeps poll 0 (polling off) as a value, not as unset', () => {
+        const blob = build('{ "radio": { "pollMs": 0 } }')
+        expect(Array.from(tablePayload(blob, TableId.Radio)!.subarray(0, 2))).toEqual([0x10, 0x00])
+        expect(decodeRemapprBlob(blob).config?.node?.radio).toEqual({ pollMs: 0 })
+    })
+
+    it('reads the original 8-byte form with the poll fields unset', () => {
+        // An older writer's table: the first 8 bytes, set bits 0..3 only.
+        const blob = build('{ "radio": { "keepaliveMs": 30 } }')
+        const dv = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+        let off = 20
+        while (off + 8 <= blob.length) {
+            const len = dv.getUint32(off + 4, true)
+            if (dv.getUint16(off, true) === TableId.Radio) break
+            off += 8 + len
+        }
+        const short = new Uint8Array(blob.length - 4)
+        short.set(blob.subarray(0, off + 8 + 8))
+        short.set(blob.subarray(off + 8 + 12), off + 8 + 8)
+        const sv = new DataView(short.buffer)
+        sv.setUint32(off + 4, 8, true)
+        sv.setUint32(12, sv.getUint32(12, true) - 4, true)
+        sv.setUint32(16, crc32(short.subarray(20, 20 + sv.getUint32(12, true))), true)
+        const { code, config } = decodeRemapprBlob(short)
+        expect(code).toBe(DecodeCode.OK)
+        expect(config?.node?.radio).toEqual({ keepaliveMs: 30 })
     })
 
     it('sets only the named fields', () => {
         const blob = build('{ "radio": { "keepaliveMs": 30 } }')
         expect(Array.from(tablePayload(blob, TableId.Radio)!)).toEqual([
-            0x02, 0x00, 0x00, 0x00, 0x1e, 0x00, 0x00, 0x00,
+            0x02, 0x00, 0x00, 0x00, 0x1e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ])
         expect(decodeRemapprBlob(blob).config?.node?.radio).toEqual({ keepaliveMs: 30 })
     })
@@ -1309,6 +1339,9 @@ describe('node.radio ↔ TBL_RADIO (id 26, device-config plan step 2)', () => {
             '{ "inputRepeats": 9 }',
             '{ "beaconLossMs": 199 }',
             '{ "beaconLossMs": 10001 }',
+            '{ "pollMs": -1 }',
+            '{ "pollMs": 41 }',
+            '{ "pollLingerMs": 5001 }',
         ]) {
             expect(() => parseKeymap(nodeJson(`{ "radio": ${bad} }`)), bad).toThrow()
         }

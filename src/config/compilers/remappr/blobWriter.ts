@@ -98,9 +98,14 @@ export const RadioSet = {
     keepalive: 1 << 1,
     inputRepeats: 1 << 2,
     beaconLoss: 1 << 3,
+    poll: 1 << 4,
+    pollLinger: 1 << 5,
 } as const
 export const RADIO_FLAG_AUTO_PAIR = 0x01
-export const RADIO_TBL_LEN = 8
+/** TBL_RADIO length written; a reader also takes the original 8-byte form
+ *  (RADIO_TBL_LEN_V1), whose poll fields read as unset. */
+export const RADIO_TBL_LEN = 12
+export const RADIO_TBL_LEN_V1 = 8
 
 /** One TBL_RADIO payload. A field is only meaningful when its RadioSet bit is
  *  in `set`; the builder writes 0 for the others. */
@@ -110,6 +115,8 @@ export interface RadioTableRecord {
     inputRepeats: number
     keepaliveMs: number
     beaconLossMs: number
+    pollMs: number
+    pollLingerMs: number
 }
 
 /** TBL_POWER `set` bits (power.h REMAPPR_POWER_SET_*): which timeouts the
@@ -1249,10 +1256,10 @@ export class BlobBuilder {
     }
 
     // pattern-check: skip one more table-emit method on the existing Builder
-    /** TBL_RADIO (id 26), 8 bytes: u16 set, u8 flags (bit0 auto-pair), u8
-     *  input_repeats, u16 keepalive_ms, u16 beacon_loss_ms. The same 8 bytes the
-     *  main MCU forwards to a radio coprocessor. Mirrors the firmware
-     *  include/remappr/radio_settings.h. */
+    /** TBL_RADIO (id 26), 12 bytes: u16 set, u8 flags (bit0 auto-pair), u8
+     *  input_repeats, u16 keepalive_ms, u16 beacon_loss_ms, u16 poll_ms, u16
+     *  poll_linger_ms. The same bytes the main MCU forwards to a radio
+     *  coprocessor. Mirrors the firmware include/remappr/radio_settings.h. */
     radioTable(r: RadioTableRecord): this {
         const on = (bit: number): boolean => (r.set & bit) !== 0
         this.tableBegin(TableId.Radio, 1)
@@ -1261,6 +1268,8 @@ export class BlobBuilder {
         this.w.u8(on(RadioSet.inputRepeats) ? r.inputRepeats : 0)
         this.w.u16(on(RadioSet.keepalive) ? r.keepaliveMs : 0)
         this.w.u16(on(RadioSet.beaconLoss) ? r.beaconLossMs : 0)
+        this.w.u16(on(RadioSet.poll) ? r.pollMs : 0)
+        this.w.u16(on(RadioSet.pollLinger) ? r.pollLingerMs : 0)
         this.tableEnd()
         return this
     }

@@ -2072,6 +2072,23 @@ export const RadioSettingsSchema = z
                 'No dongle beacon for this long means the link is lost, ms ' +
                     '(default 600).',
             ),
+        pollMs: z
+            .number()
+            .int()
+            .min(0)
+            .max(40)
+            .optional()
+            .describe(
+                'Poll period while a relayed request is open, ms (default 1; 0 = ' +
+                    'no polling). Each poll collects a waiting request from the dongle.',
+            ),
+        pollLingerMs: z
+            .number()
+            .int()
+            .min(0)
+            .max(5000)
+            .optional()
+            .describe('Keep polling this long after the last reply, ms (default 250).'),
     })
     .describe(
         "The node's 2.4 GHz link settings. A field left out keeps " +
