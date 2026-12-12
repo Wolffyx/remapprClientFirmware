@@ -293,15 +293,15 @@ describe('node role / mode-A cluster editor metadata (§N4b/§N4c)', () => {
 })
 
 describe('link/latency profile helpers (§8 N6)', () => {
-    it('offers the three base profiles and eight knobs', () => {
+    it('offers the three base profiles and nine knobs', () => {
         expect(LINK_PROFILE_OPTIONS.map((o) => o.value)).toEqual([
             'balanced',
             'gaming',
             'powerSave',
         ])
-        expect(LINK_KNOB_FIELDS).toHaveLength(8)
+        expect(LINK_KNOB_FIELDS).toHaveLength(9)
         expect(LINK_KNOB_FIELDS.map((f) => f.knob)).toEqual([
-            0, 1, 2, 3, 4, 5, 6, 7,
+            0, 1, 2, 3, 4, 5, 6, 7, 8,
         ])
     })
 
@@ -362,6 +362,16 @@ describe('link/latency profile helpers (§8 N6)', () => {
                 [{ knob: 0, min: 200000, max: 900000 }],
             ),
         ).toMatch(/Wire speed/)
+    })
+
+    it('takes the BLE host mode only from firmware that reports the knob', () => {
+        const fast = { profile: 'balanced' as const, overrides: [{ knob: 8, value: 1 }] }
+        expect(linkProfileError(fast)).toBeNull()
+        expect(linkKnobValue({ profile: 'gaming' }, 8)).toBe(0) // every base is battery
+        // An 8-knob device (older firmware) would drop the whole profile.
+        const old = LINK_KNOB_FIELDS.slice(0, 8).map((f) => ({ knob: f.knob, min: f.min, max: f.max }))
+        expect(linkProfileError(fast, old)).toMatch(/not supported/)
+        expect(linkProfileError({ ...fast, overrides: [{ knob: 8, value: 2 }] })).toMatch(/Bluetooth/)
     })
 
     it('enforces the two cross-knob dependency rules', () => {

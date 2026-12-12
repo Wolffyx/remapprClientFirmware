@@ -660,6 +660,13 @@ export const POWER_TIER_OPTIONS: readonly { value: number; label: string }[] = [
     { value: 1, label: 'Wired or charging only' },
 ]
 
+/** BLE host link mode knob values (enum remappr_ble_host_mode, link speed plan
+ *  S6), rendered as a select. */
+export const BLE_HOST_MODE_OPTIONS: readonly { value: number; label: string }[] = [
+    { value: 0, label: 'Battery (7.5–15 ms, saves power)' },
+    { value: 1, label: 'Fast, for gaming (7.5 ms, uses more battery)' },
+]
+
 // pattern-check: skip plain metadata table describing the link-profile knobs
 /** One editable link-profile knob. `knob` is the enum remappr_link_profile_knob
  *  id (the GET_LINK_LIMITS reply order); `min`/`max` mirror the firmware
@@ -740,6 +747,14 @@ export const LINK_KNOB_FIELDS: readonly LinkKnobField[] = [
         max: 1,
         enumOptions: POWER_TIER_OPTIONS,
     },
+    {
+        knob: LinkProfileKnob.bleHostMode,
+        label: 'Bluetooth link to the computer',
+        help: 'Fast answers every 7.5 ms for gaming and uses more battery. Some computers (Apple) refuse it and keep their own speed.',
+        min: 0,
+        max: 1,
+        enumOptions: BLE_HOST_MODE_OPTIONS,
+    },
 ]
 
 /** The three base profiles' effective knob values, indexed by knob id — mirrors
@@ -749,10 +764,10 @@ export const LINK_PROFILE_BASE: Record<
     ConfigLinkProfile['profile'],
     readonly number[]
 > = {
-    //          baud     tElect  hb  miss cand  demo  handover tier
-    balanced: [1000000, 100, 100, 3, 500, 1000, 3000, 0],
-    gaming: [2000000, 50, 50, 3, 300, 800, 2000, 1],
-    powerSave: [1000000, 150, 250, 4, 800, 1500, 4000, 0],
+    //          baud     tElect  hb  miss cand  demo  handover tier ble
+    balanced: [1000000, 100, 100, 3, 500, 1000, 3000, 0, 0],
+    gaming: [2000000, 50, 50, 3, 300, 800, 2000, 1, 0],
+    powerSave: [1000000, 150, 250, 4, 800, 1500, 4000, 0, 0],
 }
 
 /** A fresh link profile for an editor's default state (balanced, no overrides). */
@@ -807,6 +822,9 @@ export function linkProfileError(
     for (const o of lp.overrides ?? []) {
         const f = LINK_KNOB_FIELDS.find((k) => k.knob === o.knob)
         if (!f) return `Unknown setting ${o.knob}`
+        // A device older than the knob drops the whole profile it cannot decode.
+        if (limits && !limits.some((l) => l.knob === o.knob))
+            return `${f.label} is not supported by this device's firmware`
         if (!Number.isInteger(o.value) || o.value < 0)
             return `${f.label} must be a whole number`
     }
