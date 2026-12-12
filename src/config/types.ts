@@ -1410,6 +1410,12 @@ export interface ConfigRadioSettings {
     /** No dongle beacon for this long means the link is lost, ms, 200..10000
      *  (default 600). */
     beaconLossMs?: number
+    /** Poll period while a relayed request is open, ms, 0..40 (default 1;
+     *  0 = no polling): each poll collects a downlink from the dongle. */
+    pollMs?: number
+    /** Keep polling this long after the last reply, ms, 0..5000 (default
+     *  250). */
+    pollLingerMs?: number
 }
 
 // pattern-check: skip plain wire-DTO mirroring the TBL_POWER layout

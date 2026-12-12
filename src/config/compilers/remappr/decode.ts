@@ -92,7 +92,7 @@ import {
     LINK_PROFILE_OVR_WIRE,
     LinkProfileId,
     POWER_TBL_LEN,
-    RADIO_TBL_LEN,
+    RADIO_TBL_LEN_V1,
     bytesToHex,
     type BehaviorRecord,
 } from './blobWriter'
@@ -1449,11 +1449,11 @@ function readRadioTable(
         diag.error(`radio table version ${t.version} not supported`)
         return undefined
     }
-    if (t.end - t.start < RADIO_TBL_LEN) {
+    if (t.end - t.start < RADIO_TBL_LEN_V1) {
         diag.error('radio table truncated')
         return undefined
     }
-    return readRadio(bytes, t.start)
+    return readRadio(bytes, t.start, t.end)
 }
 
 // pattern-check: skip frame checks around the shared display reader
