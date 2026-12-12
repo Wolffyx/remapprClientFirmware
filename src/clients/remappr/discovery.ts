@@ -7,13 +7,18 @@
 // >= 2 unlocks the universal discovery verbs (GET_PERSONALITY_MAP, GET_LIMITS).
 
 import {
+    ClusterVerb,
     Cmd,
     CommonVerb,
     type DeviceInfo,
+    KNOWN_NS_VERSION,
     type Limits,
+    type Manifest,
     Namespace,
     parseDeviceInfo,
     parseLimits,
+    parseClusterInfo,
+    parseManifest,
     parsePersonalityMap,
     type PersonalityMap,
     Status,
@@ -43,6 +48,31 @@ export interface DiscoveryResult {
      *  undefined on a v1 device. The adapter branches the connect path on it
      *  (a dongle skips auth/config and lands on its node roster). */
     role?: number
+    /** GET_MANIFEST, where the COMMON verb mask lists it: each namespace's
+     *  ns_version and verbs. Undefined on older firmware and on the dongle. */
+    manifest?: Manifest
+    /** §8.5: the image's peer link is BLE (GET_CLUSTER_INFO flags bit3), so
+     *  pairing the halves adds at least 7.5 ms. Read only where the manifest
+     *  lists CLUSTER.PEER_PAIR; undefined elsewhere. */
+    blePeer?: boolean
+}
+
+/** True when the device serves `namespace` (its personality map lists it) and
+ *  no newer ns_version than this client decodes (the manifest, where the
+ *  device has one, says which). A namespace whose layouts changed is treated
+ *  as absent rather than misread. */
+export function servesNamespace(discovery: DiscoveryResult, namespace: number): boolean {
+    const listed = discovery.personality?.namespaces.some((n) => n.namespace === namespace)
+    if (!listed) return false
+    const desc = discovery.manifest?.namespaces.find((n) => n.namespace === namespace)
+    if (!desc) return true
+    const known = KNOWN_NS_VERSION[namespace]
+    return known === undefined || desc.nsVersion <= known
+}
+
+/** The ns_version the device reports for `namespace`, if its manifest says. */
+export function nsVersionOf(discovery: DiscoveryResult, namespace: number): number | undefined {
+    return discovery.manifest?.namespaces.find((n) => n.namespace === namespace)?.nsVersion
 }
 
 /**
@@ -133,11 +163,61 @@ export async function discover(
         /* universal limits unavailable — leave undefined */
     }
 
+    const manifest = await readManifest(rpc, target, personality)
+    const blePeer = await readBlePeer(rpc, target, manifest)
+
     return {
         protoMax: deviceInfo.protoMax,
         deviceInfo,
         personality,
         limits,
         role: personality?.role,
+        ...(manifest ? { manifest } : {}),
+        ...(blePeer !== undefined ? { blePeer } : {}),
+    }
+}
+
+/** GET_CLUSTER_INFO's BLE peer flag, only where the manifest lists
+ *  CLUSTER.PEER_PAIR (an image with a peer link): any other device is not
+ *  asked. A failed read leaves it undefined. */
+async function readBlePeer(
+    rpc: RemapprRpc,
+    target: number,
+    manifest: Manifest | undefined,
+): Promise<boolean | undefined> {
+    const cluster = manifest?.namespaces.find((n) => n.namespace === Namespace.CLUSTER)
+    if (!cluster?.verbs.some((v) => v.verb === ClusterVerb.PEER_PAIR)) return undefined
+    try {
+        const r = await rpc.callUniversalPlain(Namespace.CLUSTER, ClusterVerb.GET_INFO, undefined, {
+            targetNode: target,
+            retries: RELAY_READ_RETRIES,
+        })
+        return r.status === Status.OK ? parseClusterInfo(r.data).blePeer : undefined
+    } catch {
+        return undefined /* cluster info unavailable — no label */
+    }
+}
+
+/** GET_MANIFEST, only where the COMMON verb mask lists it (bit N = opcode N):
+ *  a dongle and older firmware do not serve it, and asking would cost a
+ *  timeout. A failed read leaves it undefined, like the other discovery
+ *  verbs. */
+async function readManifest(
+    rpc: RemapprRpc,
+    target: number,
+    personality: PersonalityMap | undefined,
+): Promise<Manifest | undefined> {
+    const common = personality?.namespaces.find((n) => n.namespace === Namespace.COMMON)
+    if (!common || !(common.verbMask & (1 << CommonVerb.GET_MANIFEST))) return undefined
+    try {
+        const r = await rpc.callUniversalPlain(
+            Namespace.COMMON,
+            CommonVerb.GET_MANIFEST,
+            undefined,
+            target ? { targetNode: target, retries: RELAY_READ_RETRIES } : undefined,
+        )
+        return r.status === Status.OK ? parseManifest(r.data) : undefined
+    } catch {
+        return undefined // manifest unavailable — gate on the personality map alone
     }
 }
