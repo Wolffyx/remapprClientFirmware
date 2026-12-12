@@ -1370,7 +1370,7 @@ export interface ConfigClusterSide {
 /** One per-knob override in a link profile (§8, N6, TBL_LINK_PROFILE): replaces
  *  the base profile's value for `knob`. Mirrors struct
  *  remappr_link_profile_override. `knob` is an enum remappr_link_profile_knob id
- *  (0..7, see LinkProfileKnob / LINK_KNOB_FIELDS); `value` is range-checked at
+ *  (0..8, see LinkProfileKnob / LINK_KNOB_FIELDS); `value` is range-checked at
  *  COMMIT against the firmware constraint table (GET_LINK_LIMITS). */
 export interface ConfigLinkProfileOverride {
     knob: number

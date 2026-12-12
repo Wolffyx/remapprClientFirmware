@@ -2017,7 +2017,7 @@ export const LinkProfileSchema = z
         overrides: z
             .array(
                 z.object({
-                    knob: z.number().int().min(0).max(7),
+                    knob: z.number().int().min(0).max(8),
                     value: z.number().int().nonnegative(),
                 }),
             )
@@ -2026,7 +2026,7 @@ export const LinkProfileSchema = z
     .describe(
         'Link and latency profile between wired nodes: a base profile plus ' +
             'per-setting overrides (wire speed, how fast a main node is chosen, ' +
-            'power tier). Left out = the balanced default.',
+            'power tier, Bluetooth link to the computer). Left out = the balanced default.',
     )
 
 // pattern-check: skip plain zod wire-DTO schema mirroring TBL_RADIO
